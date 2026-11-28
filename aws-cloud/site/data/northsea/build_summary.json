@@ -1,0 +1,76 @@
+{
+ "vessels": 88,
+ "dark_plan": [
+  {
+   "vessel": "SIM-084",
+   "near_det": "pm-1670"
+  },
+  {
+   "vessel": "SIM-069",
+   "near_det": "pm-682"
+  },
+  {
+   "vessel": "SIM-031",
+   "near_det": "pm-988"
+  },
+  {
+   "vessel": "SIM-053",
+   "near_det": "pm-934"
+  }
+ ],
+ "counts": {
+  "am": {
+   "dark_candidate": 11,
+   "ais_present": 8,
+   "static_object": 0
+  },
+  "pm": {
+   "dark_candidate": 10,
+   "ais_present": 58,
+   "static_object": 0
+  }
+ },
+ "dark_inside_reported_pm": 3,
+ "lead": {
+  "id": "pm-1670",
+  "lat": 54.83806,
+  "lon": 5.63208,
+  "extent_m": 216,
+  "peak_vv_db": 10.9
+ },
+ "box": [
+  5.4761,
+  54.7482,
+  5.7881,
+  54.9279
+ ],
+ "box_int32_1e7": [
+  54761000,
+  547482000,
+  57881000,
+  549279000
+ ],
+ "top_dark_inside_reported": [
+  {
+   "id": "pm-1670",
+   "lat": 54.83806,
+   "lon": 5.63208,
+   "extent_m": 216,
+   "peak_vv_db": 10.9
+  },
+  {
+   "id": "pm-988",
+   "lat": 54.22395,
+   "lon": 5.49835,
+   "extent_m": 156,
+   "peak_vv_db": 2.5
+  },
+  {
+   "id": "pm-1678",
+   "lat": 55.09859,
+   "lon": 5.69534,
+   "extent_m": 85,
+   "peak_vv_db": 10.3
+  }
+ ]
+}

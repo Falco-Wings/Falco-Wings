@@ -1,0 +1,326 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Falco Wings demo (CASSINI 2026). Falco interference event -> IoT Core -> classify/locate Lambda;
+  AIS history ingest (pluggable: GFW, aisstream.io, Copernicus Maritime Surveillance slot);
+  Sentinel-1 ship detection via Step Functions; DynamoDB-stream suspect ranker; HTTP API;
+  static map UI on S3 + CloudFront.
+
+Parameters:
+  CodeS3Bucket: {Type: String, Description: Bucket holding the Lambda package}
+  CodeS3Key: {Type: String, Description: Key of the Lambda package zip}
+  GfwToken: {Type: String, Default: "", NoEcho: true, Description: Optional Global Fishing Watch API token}
+  AisStreamKey: {Type: String, Default: "", NoEcho: true, Description: Optional aisstream.io API key}
+  FalcoTopic: {Type: String, Default: falco/events}
+  IngestToken: {Type: String, Default: "", NoEcho: true, Description: Shared secret for the Falco UDP bridge (empty disables hardware ingest)}
+
+Resources:
+  # ---------------- storage ----------------
+  StateTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      StreamSpecification: {StreamViewType: NEW_IMAGE}
+      TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
+
+  SiteBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+
+  SiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SiteBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: {Service: cloudfront.amazonaws.com}
+            Action: s3:GetObject
+            Resource: !Sub "${SiteBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+
+  # ---------------- IAM ----------------
+  LambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - {Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: sts:AssumeRole}
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: falco-demo
+          PolicyDocument:
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:Query, dynamodb:BatchWriteItem]
+                Resource: !GetAtt StateTable.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetRecords, dynamodb:GetShardIterator, dynamodb:DescribeStream, dynamodb:ListStreams]
+                Resource: !GetAtt StateTable.StreamArn
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${SiteBucket.Arn}/data/*"
+              - Effect: Allow
+                Action: iot:Publish
+                Resource: !Sub "arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/${FalcoTopic}"
+              - Effect: Allow
+                Action: [iot:DescribeEndpoint, iot:UpdateThingShadow]
+                Resource: "*"
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-ais-ingest"
+              - Effect: Allow
+                Action: states:StartExecution
+                Resource: !Sub "arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-sentinel1"
+
+  # ---------------- Lambdas ----------------
+  ApiFn:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-api"
+      Runtime: python3.12
+      Handler: api.handler
+      Timeout: 15
+      MemorySize: 512
+      Role: !GetAtt LambdaRole.Arn
+      Code: {S3Bucket: !Ref CodeS3Bucket, S3Key: !Ref CodeS3Key}
+      Environment:
+        Variables:
+          TABLE: !Ref StateTable
+          DATA_BUCKET: !Ref SiteBucket
+          FALCO_TOPIC: !Ref FalcoTopic
+          AIS_FN: !Sub "${AWS::StackName}-ais-ingest"
+          S1_SFN: !Sub "arn:aws:states:${AWS::Region}:${AWS::AccountId}:stateMachine:${AWS::StackName}-sentinel1"
+          GFW_TOKEN: !Ref GfwToken
+          AISSTREAM_KEY: !Ref AisStreamKey
+          INGEST_TOKEN: !Ref IngestToken
+
+  FalcoClassifyFn:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-falco-classify"
+      Runtime: python3.12
+      Handler: falco.classify_handler
+      Timeout: 30
+      MemorySize: 512
+      Role: !GetAtt LambdaRole.Arn
+      Code: {S3Bucket: !Ref CodeS3Bucket, S3Key: !Ref CodeS3Key}
+      Environment:
+        Variables: {TABLE: !Ref StateTable, DATA_BUCKET: !Ref SiteBucket, FALCO_TOPIC: !Ref FalcoTopic}
+
+  AisIngestFn:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-ais-ingest"
+      Runtime: python3.12
+      Handler: ais.ingest_handler
+      Timeout: 90
+      MemorySize: 512
+      Role: !GetAtt LambdaRole.Arn
+      Code: {S3Bucket: !Ref CodeS3Bucket, S3Key: !Ref CodeS3Key}
+      Environment:
+        Variables:
+          TABLE: !Ref StateTable
+          DATA_BUCKET: !Ref SiteBucket
+          GFW_TOKEN: !Ref GfwToken
+          AISSTREAM_KEY: !Ref AisStreamKey
+
+  S1SubmitFn:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-s1-submit"
+      Runtime: python3.12
+      Handler: s1.submit_handler
+      Timeout: 30
+      Role: !GetAtt LambdaRole.Arn
+      Code: {S3Bucket: !Ref CodeS3Bucket, S3Key: !Ref CodeS3Key}
+      Environment:
+        Variables: {TABLE: !Ref StateTable, DATA_BUCKET: !Ref SiteBucket}
+
+  S1PollFn:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-s1-poll"
+      Runtime: python3.12
+      Handler: s1.poll_handler
+      Timeout: 30
+      Role: !GetAtt LambdaRole.Arn
+      Code: {S3Bucket: !Ref CodeS3Bucket, S3Key: !Ref CodeS3Key}
+      Environment:
+        Variables: {TABLE: !Ref StateTable, DATA_BUCKET: !Ref SiteBucket}
+
+  S1VectoriseFn:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-s1-vectorise"
+      Runtime: python3.12
+      Handler: s1.vectorise_handler
+      Timeout: 60
+      MemorySize: 512
+      Role: !GetAtt LambdaRole.Arn
+      Code: {S3Bucket: !Ref CodeS3Bucket, S3Key: !Ref CodeS3Key}
+      Environment:
+        Variables: {TABLE: !Ref StateTable, DATA_BUCKET: !Ref SiteBucket}
+
+  RankerFn:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-ranker"
+      Runtime: python3.12
+      Handler: ranker.handler
+      Timeout: 60
+      MemorySize: 1024
+      Role: !GetAtt LambdaRole.Arn
+      Code: {S3Bucket: !Ref CodeS3Bucket, S3Key: !Ref CodeS3Key}
+      Environment:
+        Variables: {TABLE: !Ref StateTable, DATA_BUCKET: !Ref SiteBucket}
+
+  RankerStream:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      FunctionName: !Ref RankerFn
+      EventSourceArn: !GetAtt StateTable.StreamArn
+      StartingPosition: LATEST
+      BatchSize: 10
+      MaximumRetryAttempts: 2
+      FilterCriteria:
+        Filters:
+          - Pattern: '{"eventName":["INSERT","MODIFY"],"dynamodb":{"Keys":{"pk":{"S":["STATE"]},"sk":{"S":["FALCO","AIS","S1"]}},"NewImage":{"status":{"S":["arrived"]}}}}'
+
+  # ---------------- IoT Core (Falco downlink) ----------------
+  FalcoThing:
+    Type: AWS::IoT::Thing
+    Properties:
+      ThingName: !Sub "${AWS::StackName}-falco-1"
+
+  FalcoRule:
+    Type: AWS::IoT::TopicRule
+    Properties:
+      TopicRulePayload:
+        Description: Falco downlinked interference events -> classify + locate Lambda
+        Sql: !Sub "SELECT * FROM '${FalcoTopic}'"
+        AwsIotSqlVersion: "2016-03-23"
+        RuleDisabled: false
+        Actions:
+          - Lambda: {FunctionArn: !GetAtt FalcoClassifyFn.Arn}
+
+  FalcoRulePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref FalcoClassifyFn
+      Action: lambda:InvokeFunction
+      Principal: iot.amazonaws.com
+      SourceArn: !GetAtt FalcoRule.Arn
+
+  # ---------------- Step Functions (Sentinel-1 radar job) ----------------
+  SfnRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - {Effect: Allow, Principal: {Service: states.amazonaws.com}, Action: sts:AssumeRole}
+      Policies:
+        - PolicyName: invoke
+          PolicyDocument:
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: [!GetAtt S1SubmitFn.Arn, !GetAtt S1PollFn.Arn, !GetAtt S1VectoriseFn.Arn]
+
+  Sentinel1Machine:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: !Sub "${AWS::StackName}-sentinel1"
+      RoleArn: !GetAtt SfnRole.Arn
+      DefinitionString: !Sub |
+        {
+          "Comment": "Sentinel-1 ship detection: submit openEO job on CDSE, wait, poll, vectorise + match",
+          "StartAt": "SubmitOpenEOJob",
+          "States": {
+            "SubmitOpenEOJob": {"Type": "Task", "Resource": "${S1SubmitFn.Arn}", "Next": "WaitQueue"},
+            "WaitQueue": {"Type": "Wait", "SecondsPath": "$.wait_s", "Next": "PollJob"},
+            "PollJob": {"Type": "Task", "Resource": "${S1PollFn.Arn}", "Next": "WaitRun"},
+            "WaitRun": {"Type": "Wait", "SecondsPath": "$.wait_s", "Next": "VectoriseAndMatch"},
+            "VectoriseAndMatch": {"Type": "Task", "Resource": "${S1VectoriseFn.Arn}", "End": true}
+          }
+        }
+
+  # ---------------- HTTP API ----------------
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub "${AWS::StackName}-api"
+      ProtocolType: HTTP
+      Target: !GetAtt ApiFn.Arn
+
+  ApiPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ApiFn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
+
+  # ---------------- CloudFront ----------------
+  OAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-oac"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Falco Wings demo
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: site
+            DomainName: !GetAtt SiteBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt OAC.Id
+            S3OriginConfig: {OriginAccessIdentity: ""}
+          - Id: api
+            DomainName: !Sub "${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+            CustomOriginConfig: {OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2]}
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6   # Managed-CachingOptimized
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            Compress: true
+
+Outputs:
+  SiteUrl: {Value: !Sub "https://${Distribution.DomainName}"}
+  ApiUrl: {Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"}
+  SiteBucketName: {Value: !Ref SiteBucket}
+  DistributionId: {Value: !Ref Distribution}
+  StateTableName: {Value: !Ref StateTable}

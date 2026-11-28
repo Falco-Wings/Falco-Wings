@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Falco Wings · Interference attribution</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="vendor/maplibre-gl.css" rel="stylesheet">
+<link href="style.css" rel="stylesheet">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><b>FALCO WINGS</b><span>GNSS interference attribution</span></div>
+  <div class="scen"><select id="scenarioSel" title="Scenario"></select><span id="scenRegion"></span></div>
+  <div id="ticker" class="ticker"></div>
+  <div class="bar-right">
+    <span id="linkPill" class="ind" title="Falco hardware link via UDP bridge"><span class="ldot"></span>Falco link</span>
+    <span id="alertPill" class="lvl standby">STANDBY</span>
+    <button id="runAll" class="btn">Run scenario</button>
+    <button id="reset" class="btn plain">Reset</button>
+  </div>
+</header>
+
+<div class="main">
+<aside class="side left">
+
+  <section class="sec" id="card-FALCO">
+    <div class="sec-h"><span class="num">1</span><span class="sec-t">Interference event · Falco</span><span class="status" data-s="idle">waiting</span></div>
+    <div class="card-sub">IoT Core topic <code>falco/events</code> → classify + Doppler fit</div>
+    <div class="seg" id="falcoMode">
+      <button data-m="sim" class="on">Simulator</button>
+      <button data-m="udp">Hardware (UDP)</button>
+    </div>
+    <div class="controls" id="simControls">
+      <select id="falcoPreset"></select>
+      <button class="btn" id="btnFalco">Send event</button>
+    </div>
+    <div class="link hidden" id="udpPanel">
+      <div class="link-row"><span class="ldot" id="linkDot"></span><span id="linkText">Bridge offline</span></div>
+      <div class="link-meta" id="linkMeta">Run <code>aws-cloud/ground-bridge/falco_udp_bridge.py</code> on the laptop connected to Falco.</div>
+      <svg class="live" id="liveChart" viewBox="0 0 300 54" preserveAspectRatio="none"></svg>
+      <div class="link-meta" id="linkLast"></div>
+    </div>
+    <div class="stage"></div>
+    <div class="result"></div>
+    <div class="note" id="scenNote"></div>
+  </section>
+
+  <section class="sec" id="card-AIS">
+    <div class="sec-h"><span class="num">2</span><span class="sec-t">AIS history</span><span class="status" data-s="idle">waiting</span></div>
+    <div class="card-sub">Vessels entering, leaving and switching AIS off in the watch area</div>
+    <div class="controls">
+      <select id="aisSource"></select>
+      <button class="btn" id="btnAis">Request</button>
+    </div>
+    <div class="stage"></div>
+    <div class="result"></div>
+  </section>
+
+  <section class="sec" id="card-S1">
+    <div class="sec-h"><span class="num">3</span><span class="sec-t">Sentinel-1 ship detection</span><span class="status" data-s="idle">waiting</span></div>
+    <div class="card-sub">Copernicus CDSE openEO, σ0 VV/VH threshold, WorldCover land mask</div>
+    <div class="controls">
+      <select id="s1Pass"></select>
+      <button class="btn" id="btnS1">Request</button>
+    </div>
+    <div class="steps" id="s1Steps">
+      <span data-k="0">catalogue</span><span data-k="1">queued</span><span data-k="2">running</span><span data-k="3">vectorised</span>
+    </div>
+    <div class="stage"></div>
+    <div class="result"></div>
+  </section>
+
+  <section class="sec layers">
+    <div class="sec-h"><span class="sec-t">Map layers and sources</span></div>
+    <label><input type="checkbox" checked disabled><i class="sw ell"></i>Falco search area or 95% ellipse <em>Falco</em></label>
+    <label><input type="checkbox" checked disabled><i class="sw rep"></i>Reported source area <em>press / GPSJam</em></label>
+    <label><input type="checkbox" id="lyrRadar" checked><i class="sw sar"></i>Sentinel-1 VV backscatter <em>Copernicus CDSE</em></label>
+    <label><input type="checkbox" checked disabled><i class="sw dark"></i>Radar ship, no AIS within 1.5 km <em>CDSE openEO run</em></label>
+    <label><input type="checkbox" checked disabled><i class="sw ais"></i>Radar ship with AIS <em>GFW match</em></label>
+    <label><input type="checkbox" checked disabled><i class="sw stat"></i>Static object or in port</label>
+    <label><input type="checkbox" id="lyrTracks" checked><i class="sw ves"></i>AIS vessel and track <em id="trackSrc">GFW</em></label>
+    <label><input type="checkbox" checked disabled><i class="sw off"></i>Last AIS position before switch-off</label>
+    <label><input type="checkbox" id="lyrGfw"><i class="sw gfw"></i>AIS vessel-hours at pass times <em>GFW v5.0</em></label>
+  </section>
+</aside>
+
+<div class="mapwrap">
+  <div id="map"></div>
+  <div class="timeline">
+    <button id="play" class="btn icon" title="Play AIS history"><svg viewBox="0 0 24 24" id="playIcon"><path d="M7 5v14l12-7z"/></svg></button>
+    <div class="tl-body">
+      <div class="tl-head">
+        <span id="tlClock" class="mono">06 Nov 18:00 UTC</span>
+        <span id="tlNote" class="muted">AIS history not loaded</span><span id="tlHint" class="muted"></span>
+      </div>
+      <div class="tl-track">
+        <div class="tl-marks" id="tlMarks"></div>
+        <input type="range" id="tl" min="0" max="1080" step="5" value="1080">
+        <div class="tl-hours"><span>00</span><span>03</span><span>06</span><span>09</span><span>12</span><span>15</span><span>18 UTC</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<aside class="side right">
+  <section class="sec">
+    <div class="sec-h"><span class="sec-t">Assessment</span><span class="muted small" id="assessTime"></span></div>
+    <div id="headline" class="headline standby">
+      <div class="hl-level">STANDBY</div>
+      <div class="hl-text">Waiting for a Falco interference event</div>
+    </div>
+    <div class="checks" id="checks">
+      <div data-k="falco"><span></span>Falco</div>
+      <div data-k="ais"><span></span>AIS</div>
+      <div data-k="s1"><span></span>Sentinel-1</div>
+    </div>
+  </section>
+  <section class="sec">
+    <div class="sec-h"><span class="sec-t">Radar contacts in search area</span><span class="muted small" id="suspectCount"></span></div>
+    <div id="suspects" class="suspects"><div class="empty">Needs the ellipse and a Sentinel-1 pass.</div></div>
+  </section>
+  <section class="sec">
+    <div class="sec-h"><span class="sec-t">AIS switched off near the area</span></div>
+    <div id="darkList" class="darklist"><div class="empty">Needs the ellipse and AIS history.</div></div>
+  </section>
+  <section class="sec grow">
+    <div class="sec-h"><span class="sec-t">Event log</span><span class="muted small">UTC</span></div>
+    <div id="log" class="log"></div>
+  </section>
+</aside>
+</div>
+
+<div id="toasts"></div>
+<div id="chipModal" class="modal hidden"><div class="modal-inner"><img id="chipImg" alt="Sentinel-1 chip"><div id="chipCap"></div></div></div>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

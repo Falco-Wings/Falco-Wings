@@ -1,0 +1,15 @@
+# secrets: never commit
+*accessKeys*.csv
+*.env
+*token*.txt
+.awsenv
+# build / data outputs
+__pycache__/
+*.pyc
+eo-ship-detection/output/
+eo-ship-detection/gfw/*.csv
+eo-ship-detection/gfw/*.json
+eo-ship-detection/gfw/*.log
+eo-ship-detection/gfw/fetch_log.txt
+*.tif
+uav-area-search/mission.*
