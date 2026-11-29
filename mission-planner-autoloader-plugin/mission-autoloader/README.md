@@ -10,7 +10,7 @@ file into Mission Planner automatically.
 
 ## Trajectory example
 
-![Generated coverage trajectory in Mission Planner](docs/trajectory.png)
+![Generated coverage trajectory in Mission Planner](../../docs/trajectory.png)
 
 Parallel passes across the area, alternating direction. The yellow lines at the top-left and bottom-left
 are the legs from/to home (takeoff leg in, RTL leg out).
