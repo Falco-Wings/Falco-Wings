@@ -1,0 +1,14 @@
+configName: default
+folderName: HAL_SBC_Main_Controller
+format_version: v1.0
+frameworkPath: d:\Microchip\HarmonyContent
+processor: ATSAMV71Q21B
+projectName: HAL_SBC_Main_Controller
+settings:
+  PackageFilter: ''
+  FORCE_OPTIMIZATION: 'false'
+  GENERATE_BACKUP: 'true'
+  TRUSTZONE: 'false'
+  CMSISPath: dev_packs\arm\CMSIS\5.8.0
+  MERGE_STRATEGY: USER_ALL
+  DFPPath: SAMV71_DFP\4.10.230

@@ -1,0 +1,111 @@
+*.d
+# Prerequisites
+
+# Object files
+*.ko
+*.elf
+
+# Compiled Object files
+*.slo
+*.lo
+*.o
+*.obj
+
+# Precompiled Headers
+*.gch
+*.pch
+
+# Compiled Dynamic libraries
+*.so
+*.dylib
+*.dll
+
+# Fortran module files
+*.mod
+*.smod
+
+# Compiled Static libraries
+*.lai
+*.la
+*.a
+*.lib
+
+# Executables
+*.exe
+*.out
+*.app
+
+# Linker output
+*.ilk
+*.map
+*.exp
+
+# Shared objects (inc. Windows DLLs)
+*.so.*
+
+# Debug files
+*.dSYM/
+*.su
+*.idb
+*.pdb
+
+# Generated files by MPLAB
+*.generated_files/
+
+
+# CLion CMake directories
+/Build/
+/cmake-build-debug/
+/cmake-build-release/
+
+# CLion project settings
+!.idea/icon.svg
+!.idea/cmake.xml
+!.idea/codeStyles
+!.idea/CmakeConfig.png
+!.idea/Configurations.png
+!.idea/MainScreen.png
+!.idea/SelectCmake.png
+!.idea/SelectSystem.png
+!.idea/SettingsWindow.png
+!.idea/DebugButton.png
+!.idea/DebugTarget.png
+!.idea/.name
+/.idea/
+
+# Instalation directory
+/Deliverables/
+
+### MPLabX template
+#Ignore List for Microchip's MPLAB X IDE
+#It's a form of NetBeans with vendor specific changes
+#Taken from zeha on GIST https://gist.github.com/zeha/5999375
+#Updated by Cristian Cristea (https://github.com/cristiancristea00)
+
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/*.pre
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/*.p1
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/*.lst
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/*.sym
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/*.sdb
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/*.obj.dmp
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/*.mk
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/*.properties
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/*.production
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/*.debug
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/html
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/nbproject/private
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/nbproject/Package-*.bash
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/build
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/nbbuild
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/dist
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/nbdist
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/nbactions.xml
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/nb-configuration.xml
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/funclist
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/nbproject/Makefile-*
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/disassembly
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/.generated_files
+
+Source/3rdParty/HAL_SBC_Main_Controller/firmware/HAL_SBC_main_Controller.X/*.bak*
+#privet config files
+ARM.bat
