@@ -8,7 +8,7 @@ loads every mission it produces into the **Flight Plan** screen.
 
 ## Interface
 
-![Scan / Stop scanning panel on the Flight Plan map](../../docs/mission_planner_ui.png)
+![Scan / Stop scanning panel on the Flight Plan map](images/mission_planner_ui.png)
 
 The panel sits at the bottom centre of the Flight Plan map.
 
