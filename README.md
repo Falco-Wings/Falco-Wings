@@ -1,11 +1,13 @@
-<img src="docs/falco_wings_logo.jpg" alt="Falco Wings logo" width="96" align="left">
-
-# Falco Wings
-
-**Detect GNSS jamming and spoofing from orbit, locate it, and attribute it to a vessel.**
+<table>
+<tr>
+<td><img src="docs/falco_wings_logo.jpg" alt="Falco Wings logo" width="110"></td>
+<td>
+<h1>Falco Wings</h1>
+<b>Detect GNSS jamming and spoofing from orbit, locate it, and attribute it to a vessel.</b><br>
 Team entry for the 12th CASSINI Hackathon (27–29 Nov 2026), Challenge #1: detect and locate Galileo jamming and spoofing.
-
-<br clear="left">
+</td>
+</tr>
+</table>
 
 A 6U CubeSat with an L-band receiver watches Galileo E1/E5 from orbit. It flags interference using C/N0, AGC and
 Galileo OSNMA authentication, and reports a search area for the emitter. On the ground, AWS fuses that report with
@@ -65,8 +67,7 @@ Western Black Sea, 6 Nov 2026:
 | Sentinel-1 ship detections, radar images, chips | **Real**: CDSE openEO runs on 27 and 28 Nov 2026 |
 | GFW AIS presence and GFW SAR detections | **Real**: Global Fishing Watch API v3 |
 | AIS vessel *tracks* | **Simulated** around real AIS-matched radar positions. GFW's per-vessel endpoint was unavailable. Names are placeholders. |
-| Falco event | Simulator, or the bench Falco board over UDP. No RF is ever transmitted. |
-| North Sea Falco box | Placed by hand on radar lead pm-1670 to show the chain. It is **not** a location of the real emitter. The public reports describe that event as jamming. |
+| Falco event | The Falco board connected to a PC over UDP, or the simulator. No RF is ever transmitted. |
 
 ## Team and licence
 
