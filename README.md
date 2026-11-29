@@ -9,12 +9,30 @@ Team entry for the 12th CASSINI Hackathon (27–29 Nov 2026), Challenge #1: dete
 </tr>
 </table>
 
-A 6U CubeSat with an L-band receiver watches Galileo E1/E5 from orbit. It flags interference using C/N0, AGC and
+A CubeSat with an L-band receiver watches Galileo E1/E5 from orbit. It flags interference using C/N0, AGC and
 Galileo OSNMA authentication, and reports a search area for the emitter. On the ground, AWS fuses that report with
 Copernicus Sentinel-1 radar ship detections and AIS history. The result is a short list of vessels that were in the
 area with their AIS switched off. A maritime authority can then send a UAV or a patrol to a 1.8 km square.
 
 ![System architecture](docs/falco_architecture.png)
+
+## Mission flow
+
+```mermaid
+flowchart TD
+    A["Falco nanosatellite (one or a constellation)<br/>built on Falco and NASA F´ (F Prime) flight software"]
+    A -->|"scans Galileo signals re-radiated from the Earth's surface<br/>and compares them with reference signals received directly from the satellites"| B{"Distorted signal<br/>detected?"}
+    B -->|no| A
+    B -->|yes| C["On board: compute a large square of interest<br/>+ radio spectrum signature of the interference"]
+    C -->|downlink| D["AWS Ground Station"]
+    D --> E["Data streams into the<br/>nanosatellite digital twin on AWS"]
+    E --> F["Falco Wings software fuses the square of interest<br/>with AIS and other sources + Copernicus imagery"]
+    F --> G{"Can the source of the<br/>distorted signal be identified<br/>accurately enough?"}
+    G -->|yes| H["Identify the source and pass it<br/>to the traffic monitoring service"]
+    G -->|no| I["Send one or more HALE UAVs<br/>(High Altitude Long Endurance)"]
+    I --> J["Confirm the object: search for the spectrum signature<br/>+ match live UAV video and photos with Copernicus data"]
+    J --> H
+```
 
 ## How it works
 
