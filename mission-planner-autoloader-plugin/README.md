@@ -2,7 +2,7 @@
 
 Automatically builds a drone survey mission for a patrol area and loads it into Mission Planner.
 
-![Patrol area](docs/patrol_area2.png)
+![Patrol area](../docs/patrol_area2.png)
 
 ## How it works
 
