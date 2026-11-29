@@ -1,7 +1,11 @@
+<img src="docs/falco_wings_logo.jpg" alt="Falco Wings logo" width="96" align="left">
+
 # Falco Wings
 
 **Detect GNSS jamming and spoofing from orbit, locate it, and attribute it to a vessel.**
 Team entry for the 12th CASSINI Hackathon (27–29 Nov 2026), Challenge #1: detect and locate Galileo jamming and spoofing.
+
+<br clear="left">
 
 A 6U CubeSat with an L-band receiver watches Galileo E1/E5 from orbit. It flags interference using C/N0, AGC and
 Galileo OSNMA authentication, and reports a search area for the emitter. On the ground, AWS fuses that report with
@@ -34,8 +38,18 @@ aws-cloud/            AWS stack: CloudFormation, Lambdas, ops console, deploy sc
 onboard-detection/    onboard jamming/spoofing detection logic and the Falco telemetry format
 eo-ship-detection/    Sentinel-1 ship detection on Copernicus openEO + Global Fishing Watch pulls
 uav-area-search/      suspect square -> UAV area-search mission
-docs/                 architecture diagram (SVG + PNG)
+docs/                 logo, architecture diagram (SVG + PNG), demo/ recordings of the ops console (GIF)
 ```
+
+## Demo
+
+North Sea, 9 Nov 2026: a Falco jamming report, the AIS history and the Sentinel-1C 17:16 UTC pass are fused, and radar lead pm-1670 becomes the top dark suspect.
+
+![North Sea demo](docs/demo/demo-north-sea.gif)
+
+Western Black Sea, 6 Nov 2026:
+
+![Black Sea demo](docs/demo/demo-black-sea.gif)
 
 ## Live demo
 
