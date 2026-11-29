@@ -59,7 +59,7 @@ flowchart TB
 
 | Step | Where | What happens |
 |---|---|---|
-| 1. Detect | **Falco onboard** ([`onboard-detection/`](onboard-detection/)) | The receiver tracks Galileo. A C/N0 collapse plus an AGC drop means **jamming**. Near-normal power with failed OSNMA tags or a single-direction signal geometry means **spoofing**. The board flags the affected satellites and the area. |
+| 1. Detect | **Falco onboard** ([`falco-cubesat-fw/`](falco-cubesat-fw/)) | The receiver tracks Galileo. A C/N0 collapse plus an AGC drop means **jamming**. Near-normal power with failed OSNMA tags or a single-direction signal geometry means **spoofing**. The board flags the affected satellites and the area. |
 | 2. Downlink | Ground segment | CCSDS Space Packets (APID 0x350). Bench today: board → UDP 20 Hz → laptop bridge → HTTPS. In orbit: AWS Ground Station → EC2 decoder → IoT Core. |
 | 3. Locate | **AWS** ([`aws-cloud/`](aws-cloud/)) | IoT Core rule → Lambda classifies jamming or spoofing. Either a single-pass Doppler fit gives a 95 % error ellipse, or the board's area box is used. |
 | 4. Look | **Copernicus** ([`eo-ship-detection/`](eo-ship-detection/)) | Sentinel-1 GRD on CDSE openEO: σ0 VV/VH threshold with a WorldCover land mask gives ship points. Day and night, all weather. |
@@ -74,12 +74,12 @@ is rebuilt whenever one of them lands.
 ## Repository layout
 
 ```
-aws-cloud/            AWS stack: CloudFormation, Lambdas, ops console, deploy script, data builders
-  ground-bridge/      laptop bridge: Falco board UDP/CCSDS -> cloud (bench hardware-in-the-loop)
-onboard-detection/    onboard jamming/spoofing detection logic and the Falco telemetry format
-eo-ship-detection/    Sentinel-1 ship detection on Copernicus openEO + Global Fishing Watch pulls
-mission-planner-autoloader-plugin/   suspect square -> UAV search mission in Mission Planner
-docs/                 logo, architecture diagram (SVG + PNG), demo/ recordings of the ops console (GIF)
+aws-cloud/                          AWS stack: CloudFormation, Lambdas, ops console, deploy script, data builders
+  ground-bridge/                    laptop bridge: Falco board UDP/CCSDS -> cloud (bench hardware-in-the-loop)
+falco-cubesat-fw/                   CubeSat-side firmware demonstrator (FreeRTOS, CCSDS Space Packets over UDP)
+eo-ship-detection/                  Sentinel-1 ship detection on Copernicus openEO + Global Fishing Watch pulls
+mission-planner-autoloader-plugin/  suspect square -> UAV search mission in Mission Planner
+docs/                               logo, architecture diagram (SVG + PNG), demo/ recordings of the ops console (GIF)
 ```
 
 ## Demo
