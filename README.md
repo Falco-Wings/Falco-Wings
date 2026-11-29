@@ -19,19 +19,40 @@ area with their AIS switched off. A maritime authority can then send a UAV or a 
 ## Mission flow
 
 ```mermaid
-flowchart TD
-    A["Falco nanosatellite (one or a constellation)<br/>built on Falco and NASA F´ (F Prime) flight software"]
-    A -->|"scans Galileo signals re-radiated from the Earth's surface<br/>and compares them with reference signals received directly from the satellites"| B{"Distorted signal<br/>detected?"}
-    B -->|no| A
-    B -->|yes| C["On board: compute a large square of interest<br/>+ radio spectrum signature of the interference"]
-    C -->|downlink| D["AWS Ground Station"]
-    D --> E["Data streams into the<br/>nanosatellite digital twin on AWS"]
-    E --> F["Falco Wings software fuses the square of interest<br/>with AIS and other sources + Copernicus imagery"]
-    F --> G{"Can the source of the<br/>distorted signal be identified<br/>accurately enough?"}
-    G -->|yes| H["Identify the source and pass it<br/>to the traffic monitoring service"]
-    G -->|no| I["Send one or more HALE UAVs<br/>(High Altitude Long Endurance)"]
-    I --> J["Confirm the object: search for the spectrum signature<br/>+ match live UAV video and photos with Copernicus data"]
-    J --> H
+flowchart TB
+    subgraph SPACE["🛰️ Space segment: Falco CubeSat"]
+        direction LR
+        A["Galileo satellites<br/>reference signals"] --> C
+        B["Earth's surface<br/>re-radiated signals"] --> C
+        C["Falco CubeSat<br/>Falco + NASA F´"] --> D{"Distorted<br/>signal?"}
+        D -->|yes| E["Square of interest<br/>+ spectrum signature"]
+    end
+
+    subgraph CLOUD["☁️ Ground and cloud: AWS"]
+        direction LR
+        G1["AWS<br/>Ground Station"] --> G3["Falco Wings fusion<br/>AIS · Copernicus"]
+    end
+
+    subgraph ACT["🎯 Response"]
+        direction LR
+        H{"Source identified<br/>accurately enough?"} -->|yes| I["Traffic monitoring<br/>service"]
+        H -->|no| J["HALE UAV<br/>search"] --> K["Confirm: signature<br/>+ live video vs Copernicus"] --> I
+    end
+
+    SPACE ==>|downlink| CLOUD ==> ACT
+
+    linkStyle default stroke:#5b6b7d,stroke-width:2px
+    classDef sat fill:#0f2f4a,stroke:#e3a83b,stroke-width:2px,color:#ffffff
+    classDef aws fill:#fff4e5,stroke:#ff9900,stroke-width:2px,color:#232f3e
+    classDef act fill:#e8f4f2,stroke:#1f8a7a,stroke-width:2px,color:#0f2f4a
+    classDef dec fill:#e3a83b,stroke:#0f2f4a,stroke-width:2px,color:#0f2f4a
+    class A,B,C,E sat
+    class G1,G3 aws
+    class I,J,K act
+    class D,H dec
+    style SPACE fill:#f3f6fa,stroke:#0f2f4a,stroke-width:1px,color:#0f2f4a
+    style CLOUD fill:#fffaf2,stroke:#ff9900,stroke-width:1px,color:#232f3e
+    style ACT fill:#f4faf9,stroke:#1f8a7a,stroke-width:1px,color:#0f2f4a
 ```
 
 ## How it works
