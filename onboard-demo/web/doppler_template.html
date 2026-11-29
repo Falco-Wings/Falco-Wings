@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Falco Wings — доплер</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a physics explainer for judges and engineers — exact, calm, one alarm colour for the spoofed signal.
+   IDEA: an instrument readout replaying one real pass, measurement by measurement.
+   PICTURE: side-view geometry of the pass with genuine signals from above and the spoof from below, synced to one clock.
+   COLOUR and TYPE: steel ground, black ink, alarm red #e8251a; night #16191c. Inter Tight + Inter.
+   LAYOUT: sticky time bar; four bands, each a claim as title, chart left, readout right. */
+:root{color-scheme:light dark;
+--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#ffffff,#1e2226);--panel2:light-dark(#eef1f3,#252a2f);
+--ink:light-dark(#0b0d0e,#e9edf0);--mute:light-dark(#56616a,#9aa6af);--line:light-dark(#c3cbd1,#343b41);
+--red:#e8251a;--red2:light-dark(#b3170e,#ff7a70);--sea:light-dark(#9fb4c3,#0b141a);--land:light-dark(#f7f8f9,#2b3238);--border:light-dark(#9aa5ad,#414a51)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:600;margin:0;line-height:1.08;text-wrap:balance}
+button,select{font:inherit;color:inherit}
+.wrap{max-width:1320px;margin:0 auto;padding:16px max(2.5vw,12px) 48px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:16px;align-items:stretch}
+.hero h1{font-size:clamp(30px,3.6vw,48px)}
+.hero .txt{padding:8px 4px}
+.hero p{margin:12px 0 0;max-width:62ch}
+.mute{color:var(--mute)}
+.card{background:var(--panel);border-radius:12px;padding:16px}
+.bar{position:sticky;top:0;z-index:5;margin:14px 0;display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px 14px;box-shadow:0 1px 0 var(--line)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:7px 14px;cursor:pointer;min-height:40px;font-size:14px}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+.btn[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.t{font:600 16px "Inter Tight",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--red);height:32px}
+.band{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;margin-top:14px}
+.band h2{font-size:clamp(22px,2.2vw,30px);margin-bottom:6px}
+.fig{position:relative;width:100%;height:320px}
+.fig.tall{height:420px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.side{display:flex;flex-direction:column;gap:10px}
+.side p{margin:0}
+.read{background:var(--panel2);border-radius:10px;padding:10px 12px}
+.read b{display:block;font:600 30px/1.1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.read span{font-size:13px;color:var(--mute)}
+.read.alarm b{color:var(--red2)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.verdict{display:inline-block;border-radius:999px;padding:3px 12px;font:600 14px Inter,sans-serif;background:var(--red);color:#fff}
+.verdict.ok{background:var(--ink);color:var(--panel)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.formula{font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel2);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:nowrap}
+.note{font-size:13px;color:var(--mute)}
+.foot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:14px}
+.foot h3{font-size:17px;margin-bottom:6px}
+.foot p{margin:0;font-size:14.5px}
+@media(max-width:900px){.hero,.band,.foot{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:auto minmax(0,1fr)}.bar .t2{display:none}.bar input{grid-column:1/-1}.fig{height:280px}.fig.tall{height:340px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="hero">
+    <div class="txt">
+      <h1>Спуфер видає себе доплером</h1>
+      <p>Супутник летить на висоті 550 км зі швидкістю ~7,6 км/с, тому кожен прийнятий сигнал зміщений за частотою. Для справжніх сигналів Galileo і GPS це зміщення можна точно передбачити: ми знаємо свою орбіту (OSNMA) і орбіти навігаційних супутників. Сигнал спуфера приходить із нерухомої точки на Землі, і його доплер видає це одразу.</p>
+      <p class="mute" style="font-size:14.5px">Трек <span id="trkid"></span> із демо: <span id="trkname"></span>, проліт FW-1 о <span id="tca"></span> UTC, частота L1/E1 1575,42 МГц.</p>
+    </div>
+    <div class="card" style="padding:8px"><div class="fig" id="geoFig" style="height:330px"><svg id="geo" role="img" aria-label="Схема: справжні сигнали згори, підробка знизу"></svg></div></div>
+  </section>
+
+  <div class="card bar">
+    <button class="btn primary" id="play">▶ Пуск</button>
+    <span class="t" id="tNow">T−000 с</span>
+    <input type="range" id="range" min="0" max="1" value="0" aria-label="Час прольоту">
+    <span class="t t2 mute" id="tCount"></span>
+  </div>
+
+  <section class="band">
+    <div class="card">
+      <h2>Справжні Galileo і спуфер на одному графіку</h2>
+      <div class="seg" style="margin:4px 0 8px" id="prnChips"></div>
+      <div class="fig tall" id="f0"><svg id="s0" role="img" aria-label="Доплер справжніх супутників Galileo і сигналів спуфера в часі"></svg></div>
+      <div class="legend"><span><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="2"/></svg>справжній Galileo, зенітна антена</span><span><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 3"/></svg>прогноз наперед</span><span><svg width="26" height="10"><line x1="1" y1="5" x2="25" y2="5" stroke="#e8251a" stroke-width="2"/></svg>ті самі PRN від спуфера, надирна антена</span></div>
+    </div>
+    <div class="side">
+      <div class="card side">
+        <p><b>Справжні</b> лінії розкидані і пологі: кожен супутник Galileo в іншому напрямку, за 23 тис. км, тож доплер змінюється повільно і його можна передбачити наперед.</p>
+        <p><b>Спуфер</b> дає пучок: усі PRN разом, різкий перехід через нуль. Так поводиться одне нерухоме джерело за кілька сотень кілометрів.</p>
+        <div class="read"><b id="r0g">—</b><span id="r0gl">справжній, зеніт</span></div>
+        <div class="read alarm"><b id="r0s">—</b><span id="r0sl">спуфер, надир</span></div>
+        <div class="read"><b id="r0d">—</b><span>різниця для того самого PRN</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="card">
+      <h2>Тест 1: доплер підробки не збігається з орбітами</h2>
+      <div class="fig" id="f1"><svg id="s1" role="img" aria-label="Доплер по кожному PRN: прогноз і виміри"></svg></div>
+      <div class="legend"><span><svg width="12" height="12"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>прогноз з орбіт і ефемерид</span><span><svg width="12" height="12"><circle cx="6" cy="6" r="3" fill="currentColor"/></svg>зенітна антена (справжній)</span><span><svg width="12" height="12"><circle cx="6" cy="6" r="4" fill="#e8251a"/></svg>надирна антена (знизу)</span></div>
+    </div>
+    <div class="side">
+      <div class="card side">
+        <p>Для кожного PRN бортовий комп'ютер рахує, який доплер мав би справжній сигнал саме в цій точці орбіти. Зенітна антена збігається з прогнозом до герц. Сигнал із надирної антени промахується на кілогерци.</p>
+        <div class="row2"><div class="read"><b id="r1zen">—</b><span>зеніт: відхилення, медіана</span></div><div class="read alarm"><b id="r1nad">—</b><span>надир: відхилення, медіана</span></div></div>
+        <p>Поріг: <b>200 Гц</b>. Рішення: <span class="verdict" id="v1">—</span></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="card">
+      <h2>Тест 2: усі PRN підробки зсунуті однаково</h2>
+      <div class="seg" style="margin:4px 0 8px"><button class="btn" id="m2raw" aria-pressed="true">Сирі виміри</button><button class="btn" id="m2cor" aria-pressed="false">Після вирахування «наземного» доплера</button></div>
+      <div class="fig" id="f2"><svg id="s2" role="img" aria-label="Доплер усіх PRN у часі"></svg></div>
+    </div>
+    <div class="side">
+      <div class="card side">
+        <p>Справжні сигнали летять від різних супутників і мають різний доплер. Спуфер передає всі PRN з однієї антени, тож рух супутника додає до них <b>один і той самий</b> зсув.</p>
+        <p>Віднімаємо той доплер, який спуфер імітує для наземного приймача, і всі <span id="r2n">15</span> ліній злипаються в одну криву. Це доводить: джерело одне.</p>
+        <div class="read"><b id="r2spread">—</b><span>розкид між PRN зараз</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="card">
+      <h2>Форма кривої каже, де стоїть передавач</h2>
+      <div class="fig tall" id="f3"><svg id="s3" role="img" aria-label="Спільний доплер і гіпотеза положення"></svg></div>
+      <label class="note" for="d3" style="display:block;margin-top:6px">Гіпотеза: відстань від траси супутника, <b id="d3v"></b></label>
+      <input type="range" id="d3" min="0" max="1" step="1">
+      <div class="seg"><button class="btn" id="b3best">Найкраща підгонка</button><button class="btn" id="b3mir">Дзеркальна точка</button></div>
+    </div>
+    <div class="side">
+      <div class="card side">
+        <p>Нуль кривої — момент найближчого проходу, він дає положення вздовж траси. Крутизна в нулі дає відстань від траси: що ближче передавач, то різкіший перехід.</p>
+        <div class="row2"><div class="read" id="r3box"><b id="r3rms">—</b><span>залишок підгонки, СКВ</span></div><div class="read"><b id="r3d" style="font-size:24px">—</b><span>від траси</span></div></div>
+        <p>Дзеркальна точка по інший бік траси дає майже ту саму криву. Різниця до <b id="r3mir"></b> виникає через обертання Землі. Для спуфера (шум ~2 Гц) це легко відрізнити. Для глушилки (~60 Гц) — ні, і тоді вирішує AIS.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="card">
+      <h2>Кожен вимір — лінія на карті, перетин — джерело</h2>
+      <div class="fig tall" id="f4"><svg id="s4" role="img" aria-label="Лінії однакового доплера на карті"></svg></div>
+    </div>
+    <div class="side">
+      <div class="card side">
+        <p>Один вимір доплера означає: передавач стоїть десь на лінії, де частота саме така. Супутник рухається, лінія повертається, і через кілька хвилин лінії перетинаються в одній точці.</p>
+        <div class="read"><b id="r4n">0</b><span>ліній накопичено</span></div>
+        <div class="read"><b id="r4sq">—</b><span>квадрат MGRS, похибка 95%</span></div>
+        <p class="note" id="r4truth"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="foot">
+    <div class="card"><h3>Формула</h3><div class="formula">f<sub>D</sub> = −(1/λ) · dρ/dt,  λ = 19,03 см</div><p style="margin-top:8px">ρ — відстань від передавача до супутника. 1 м/с радіальної швидкості дає ~5,25 Гц.</p></div>
+    <div class="card"><h3>Чому кілогерци</h3><p>Супутник сам рухається зі швидкістю ~7,6 км/с, тож доплер від наземної точки сягає ±35 кГц. Справжні сигнали мають інший доплер, бо приходять згори від супутників на 20–23 тис. км.</p></div>
+    <div class="card"><h3>Що на борту</h3><p>Знімок IQ на 20 мс, пошук за PRN і доплером, порівняння з прогнозом із довіреної навігації. Обчислень вистачає для Falco OBC без FPGA, лише повільніше за реальний час.</p></div>
+  </section>
+</div>
+<!--DATA-->
+<script>
+(async()=>{
+const el=document.getElementById('data');
+let D;try{D=el?JSON.parse(el.textContent):await (await fetch('doppler.json')).json()}catch(e){document.body.insertAdjacentHTML('afterbegin','<p>Не вдалося завантажити дані.</p>');return}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(v,d=1)=>Number(v).toFixed(d).replace('.',',');
+const N=D.rel.length;let i=0,playing=false,timer=null,mode2='raw',hyp=D.best;
+$('tca').textContent=D.tca;$('trkid').textContent=D.track;$('trkname').textContent=D.name;$('range').max=N-1;$('d3').max=D.family.length-1;$('d3').value=hyp;$('r2n').textContent=D.prns.length;
+$('r3mir').textContent=fmt(D.mirror_maxdiff,0)+' Гц';
+const side=d=>`${fmt(Math.abs(d),0)} км ${d<0?'на схід':'на захід'}`;
+function ticks(a,b,n){const st=Math.pow(10,Math.floor(Math.log10((b-a)/n)));const m=[1,2,5,10].find(k=>(b-a)/(k*st)<=n)*st;const o=[];for(let v=Math.ceil(a/m)*m;v<=b+1e-9;v+=m)o.push(+v.toFixed(6));return o}
+function frame(svg,xd,yd,pad,ylab,xlab,xt){
+  const W=svg.clientWidth,H=svg.clientHeight,[pl,pr,pt,pb]=pad;const sx=x=>pl+(x-xd[0])/(xd[1]-xd[0])*(W-pl-pr),sy=y=>pt+(yd[1]-y)/(yd[1]-yd[0])*(H-pt-pb);
+  let g='';const yt=ticks(yd[0],yd[1],W<520?4:6);for(const v of yt)g+=`<line x1="${pl}" x2="${W-pr}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--line)" stroke-width="${v===0?1.4:.6}"/><text x="${pl-6}" y="${sy(v)+4}" font-size="11.5" text-anchor="end" fill="var(--mute)">${String(v).replace('.',',')}</text>`;
+  if(xt)for(const v of ticks(xd[0],xd[1],W<520?4:8))g+=`<text x="${sx(v)}" y="${H-pb+16}" font-size="11.5" text-anchor="middle" fill="var(--mute)">${v>0?'+':''}${v}</text>`;
+  g+=`<text x="${pl}" y="${pt-6}" font-size="11.5" fill="var(--mute)">${ylab}</text>`;if(xlab)g+=`<text x="${W-pr}" y="${H-4}" font-size="11.5" text-anchor="end" fill="var(--mute)">${xlab}</text>`;
+  return{W,H,sx,sy,g,pl,pr,pt,pb};
+}
+const relNow=()=>D.rel[i];
+
+/* hero geometry, synced to time */
+function drawGeo(){
+  const s=$('geo'),W=s.clientWidth,H=s.clientHeight;const t=relNow(),t0=D.rel[0],t1=D.rel[N-1];
+  const gx=W*0.5,gy=H*0.86,R=W*2.4,cy=gy+R;
+  const fx=(t-t0)/(t1-t0);const satx=W*(0.08+0.84*fx),saty=H*0.36;
+  const f=D.common[i];
+  let g=`<path d="M0,${H} L0,${cy-Math.sqrt(R*R-(gx)**2)} A${R},${R} 0 0 1 ${W},${cy-Math.sqrt(R*R-(W-gx)**2)} L${W},${H}Z" fill="var(--land)" stroke="var(--border)"/>`;
+  // GNSS satellites high
+  const gn=[[0.12,0.07],[0.38,0.04],[0.66,0.06],[0.9,0.09]];
+  for(const [a,b] of gn){const x=W*a,y=H*b;g+=`<line x1="${x}" y1="${y+6}" x2="${satx}" y2="${saty-8}" stroke="var(--ink)" stroke-width="1" opacity=".45"/><g transform="translate(${x},${y})"><rect x="-4" y="-4" width="8" height="8" fill="var(--ink)"/><rect x="-13" y="-1.5" width="7" height="3" fill="var(--ink)"/><rect x="6" y="-1.5" width="7" height="3" fill="var(--ink)"/></g>`}
+  g+=`<text x="${W-8}" y="${H*0.2}" font-size="12" text-anchor="end" fill="var(--mute)">Galileo / GPS, 20–23 тис. км</text>`;
+  // orbit line
+  g+=`<path d="M${W*0.04},${saty+14} Q${W*0.5},${saty-14} ${W*0.96},${saty+14}" fill="none" stroke="var(--mute)" stroke-dasharray="3 4"/>`;
+  // spoofer
+  g+=`<line x1="${gx}" y1="${gy}" x2="${satx}" y2="${saty+8}" stroke="#e8251a" stroke-width="2.4"/>`;
+  g+=`<g transform="translate(${gx},${gy})"><path d="M-7,0 L0,-26 L7,0Z" fill="none" stroke="#e8251a" stroke-width="2"/><circle cy="-28" r="3.5" fill="#e8251a"/><text y="18" font-size="12.5" text-anchor="middle" fill="var(--red2)" font-weight="600">спуфер</text></g>`;
+  // satellite with two antennas
+  g+=`<g transform="translate(${satx},${saty})"><rect x="-7" y="-7" width="14" height="14" fill="var(--ink)"/><rect x="-24" y="-3" width="14" height="6" fill="none" stroke="var(--ink)" stroke-width="1.6"/><rect x="10" y="-3" width="14" height="6" fill="none" stroke="var(--ink)" stroke-width="1.6"/><path d="M-4,-7 L0,-13 L4,-7" fill="var(--ink)"/><path d="M-4,7 L0,13 L4,7" fill="#e8251a"/><text x="0" y="-20" font-size="12.5" text-anchor="middle" font-weight="600" fill="var(--ink)">FW-1 →</text></g>`;
+  const lbl=f>0?'наближається: частота вища':f<0?'віддаляється: частота нижча':'над передавачем';
+  g+=`<g transform="translate(14,${H*0.62})"><text font-size="12.5" fill="var(--mute)">Доплер сигналу спуфера</text><text y="30" font-size="28" font-weight="600" font-family="Inter Tight, Inter, sans-serif" fill="var(--red2)">${f>0?'+':''}${fmt(f/1000,2)} кГц</text><text y="50" font-size="12.5" fill="var(--mute)">${lbl}</text></g>`;
+  s.innerHTML=g;
+}
+
+
+/* genuine Galileo vs spoofer */
+const GAL=Object.keys(D.gal).sort();let selPrn=GAL[1]||GAL[0];
+$('prnChips').innerHTML=GAL.map(p=>`<button class="btn" data-prn="${esc(p)}" aria-pressed="${p===selPrn}">${esc(p)}</button>`).join('');
+$('prnChips').addEventListener('click',e=>{const b=e.target.closest('[data-prn]');if(!b)return;selPrn=b.dataset.prn;for(const x of $('prnChips').children)x.setAttribute('aria-pressed',x.dataset.prn===selPrn);drawT0()});
+function drawT0(){
+  const s=$('s0'),t=relNow();let lo=1e9,hi=-1e9;
+  for(const p of GAL)for(const v of D.gal[p].pred){lo=Math.min(lo,v/1000);hi=Math.max(hi,v/1000)}
+  for(const p of GAL)if(D.series[p])for(const v of D.series[p].raw){lo=Math.min(lo,v/1000);hi=Math.max(hi,v/1000)}
+  lo=Math.floor(lo/10)*10;hi=Math.ceil(hi/10)*10;
+  const F=frame(s,[D.rel[0],D.rel[N-1]],[lo,hi],[46,46,22,34],'кГц','с від TCA',true);let g=F.g;
+  const path=(xs,ys,from,to)=>{let d='';for(let k=from;k<to;k++)d+=(d?'L':'M')+F.sx(xs[k]).toFixed(1)+','+F.sy(ys[k]/1000).toFixed(1);return d};
+  const kNow=i;
+  for(const p of GAL){const G=D.gal[p],sel=p===selPrn;
+    g+=`<path d="${path(D.rel,G.pred,kNow,N)}" fill="none" stroke="var(--ink)" stroke-width="${sel?1.8:1}" stroke-dasharray="3 3" opacity="${sel?.9:.35}"/>`;
+    g+=`<path d="${path(D.rel,G.zen,0,kNow+1)}" fill="none" stroke="var(--ink)" stroke-width="${sel?3:1.4}" opacity="${sel?1:.55}"/>`;
+    }
+  const lab=GAL.map(p=>({p,y:F.sy(D.gal[p].pred[N-1]/1000)})).sort((a,b)=>a.y-b.y);for(let q=1;q<lab.length;q++)if(lab[q].y-lab[q-1].y<12)lab[q].y=lab[q-1].y+12;
+  for(const L of lab){const sel=L.p===selPrn;g+=`<text x="${F.W-F.pr+4}" y="${(L.y+4).toFixed(1)}" font-size="${sel?12:10.5}" font-weight="${sel?600:400}" fill="${sel?'var(--ink)':'var(--mute)'}">${esc(L.p)}</text>`}
+  for(const p of GAL){const S=D.series[p];if(!S)continue;const sel=p===selPrn;let d='';for(let k=0;k<S.rel.length&&S.rel[k]<=t;k++)d+=(d?'L':'M')+F.sx(S.rel[k]).toFixed(1)+','+F.sy(S.raw[k]/1000).toFixed(1);
+    if(d)g+=`<path d="${d}" fill="none" stroke="#e8251a" stroke-width="${sel?3:1.3}" opacity="${sel?1:.6}"/>`;}
+  // cursor + selected markers
+  g+=`<line x1="${F.sx(t)}" x2="${F.sx(t)}" y1="${F.pt}" y2="${F.H-F.pb}" stroke="var(--mute)" stroke-dasharray="3 3"/>`;
+  const G=D.gal[selPrn],gz=G.zen[kNow];const S=D.series[selPrn];let sv=null;if(S){for(let k=0;k<S.rel.length&&S.rel[k]<=t;k++)if(t-S.rel[k]<6)sv=S.raw[k]}
+  g+=`<circle cx="${F.sx(t)}" cy="${F.sy(gz/1000)}" r="5" fill="var(--ink)" stroke="var(--panel)" stroke-width="2"/>`;
+  if(sv!==null)g+=`<line x1="${F.sx(t)}" x2="${F.sx(t)}" y1="${F.sy(gz/1000)}" y2="${F.sy(sv/1000)}" stroke="#e8251a" stroke-width="2"/><circle cx="${F.sx(t)}" cy="${F.sy(sv/1000)}" r="5" fill="#e8251a" stroke="var(--panel)" stroke-width="2"/>`;
+  s.innerHTML=g;
+  const k=v=>(v>0?'+':'')+fmt(v/1000,2)+' кГц';
+  $('r0g').textContent=k(gz);$('r0gl').textContent=selPrn+' справжній, зеніт';
+  $('r0s').textContent=sv===null?'—':k(sv);$('r0sl').textContent=selPrn+' від спуфера, надир';
+  $('r0d').textContent=sv===null?'—':fmt(Math.abs(sv-gz)/1000,1)+' кГц';
+}
+
+/* test 1 */
+function snapNow(){let b=D.snaps[0];for(const s of D.snaps)if(s.rel<=relNow())b=s;return b}
+function drawT1(){
+  const s=$('s1'),sn=snapNow(),n=sn.prn.length;
+  const all=[...sn.pred,...sn.meas].map(v=>v/1000);const lo=Math.floor(Math.min(...all)/10)*10-5,hi=Math.ceil(Math.max(...all)/10)*10+5;
+  const F=frame(s,[-0.5,n-0.5],[lo,hi],[46,10,22,38],'кГц','',false);let g=F.g;
+  sn.prn.forEach((p,k)=>{const x=F.sx(k);g+=`<line x1="${x}" x2="${x}" y1="${F.sy(sn.pred[k]/1000)}" y2="${F.sy(sn.meas[k]/1000)}" stroke="#e8251a" stroke-width="1.6" opacity=".7"/>`;
+    g+=`<circle cx="${x}" cy="${F.sy(sn.pred[k]/1000)}" r="6" fill="none" stroke="var(--ink)" stroke-width="1.6"/><circle cx="${x}" cy="${F.sy(sn.zen[k]/1000)}" r="2.6" fill="var(--ink)"/><circle cx="${x}" cy="${F.sy(sn.meas[k]/1000)}" r="4.6" fill="#e8251a"/>`;
+    if(F.W>520||k%2===0)g+=`<text x="${x}" y="${F.H-16}" font-size="11" text-anchor="middle" fill="var(--mute)">${esc(p)}</text>`});
+  s.innerHTML=g;
+  const med=a=>{const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)]};
+  const rz=med(sn.zen.map((v,k)=>Math.abs(v-sn.pred[k]))),rn=med(sn.meas.map((v,k)=>Math.abs(v-sn.pred[k])));
+  $('r1zen').textContent=fmt(rz,1)+' Гц';$('r1nad').textContent=fmt(rn/1000,1)+' кГц';
+  const v=$('v1');v.textContent=rn>200?'сигнал не з орбіти — підробка':'норма';v.className='verdict'+(rn>200?'':' ok');
+}
+
+/* test 2 */
+function drawT2(){
+  const s=$('s2'),t=relNow(),key=mode2;let lo=1e9,hi=-1e9;
+  for(const p of D.prns)for(const v of D.series[p][key]){lo=Math.min(lo,v/1000);hi=Math.max(hi,v/1000)}
+  lo=Math.floor(lo/5)*5-2;hi=Math.ceil(hi/5)*5+2;
+  const F=frame(s,[D.rel[0],D.rel[N-1]],[lo,hi],[46,12,22,34],'кГц','с від TCA',true);let g=F.g;
+  for(const p of D.prns){const S=D.series[p];let d='';for(let k=0;k<S.rel.length;k++){if(S.rel[k]>t)break;d+=(d?'L':'M')+F.sx(S.rel[k]).toFixed(1)+','+F.sy(S[key][k]/1000).toFixed(1)}
+    if(d)g+=`<path d="${d}" fill="none" stroke="${key==='corr'?'#e8251a':'var(--ink)'}" stroke-width="${key==='corr'?1.6:1.2}" opacity="${key==='corr'?.55:.6}"/>`}
+  g+=`<line x1="${F.sx(t)}" x2="${F.sx(t)}" y1="${F.pt}" y2="${F.H-F.pb}" stroke="var(--mute)" stroke-dasharray="3 3"/>`;
+  s.innerHTML=g;
+  const vals=[];for(const p of D.prns){const S=D.series[p];let b=null,br=-1e9;for(let k=0;k<S.rel.length&&S.rel[k]<=t;k++){b=S[key][k];br=S.rel[k]}if(b!==null&&t-br<6)vals.push(b)}
+  const sp=vals.length?Math.max(...vals)-Math.min(...vals):0;$('r2spread').textContent=sp>1000?fmt(sp/1000,1)+' кГц':fmt(sp,0)+' Гц';
+}
+
+/* S-curve */
+function drawT3(){
+  const s=$('s3'),t=relNow(),h=D.family[hyp];
+  const all=D.common.map(v=>v/1000);const lo=Math.floor(Math.min(...all)/5)*5-2,hi=Math.ceil(Math.max(...all)/5)*5+2;
+  const F=frame(s,[D.rel[0],D.rel[N-1]],[lo,hi],[46,12,22,34],'кГц','с від TCA',true);let g=F.g;
+  g+=`<path d="${h.curve.map((v,k)=>(k?'L':'M')+F.sx(D.rel[k]).toFixed(1)+','+F.sy(v/1000).toFixed(1)).join('')}" fill="none" stroke="#e8251a" stroke-width="2.4"/>`;
+  for(let k=0;k<N&&D.rel[k]<=t;k+=1)g+=`<circle cx="${F.sx(D.rel[k]).toFixed(1)}" cy="${F.sy(D.common[k]/1000).toFixed(1)}" r="2" fill="var(--ink)"/>`;
+  // zero crossing marker of the hypothesis
+  let zc=null;for(let k=1;k<N;k++)if(h.curve[k-1]>0&&h.curve[k]<=0){zc=D.rel[k];break}
+  if(zc!==null)g+=`<line x1="${F.sx(zc)}" x2="${F.sx(zc)}" y1="${F.pt}" y2="${F.H-F.pb}" stroke="#e8251a" stroke-dasharray="2 3"/><text x="${F.sx(zc)+6}" y="${F.pt+14}" font-size="12" fill="var(--red2)">найближчий прохід</text>`;
+  // residual strip
+  const rs=D.common.map((v,k)=>v-h.curve[k]);const rmax=Math.max(20,...rs.map(Math.abs));const y0=F.H-F.pb-28;
+  g+=`<rect x="${F.pl}" y="${y0-22}" width="${F.W-F.pl-F.pr}" height="44" fill="var(--panel2)" opacity=".85" rx="4"/><text x="${F.pl+6}" y="${y0-10}" font-size="11" fill="var(--mute)">залишок, ±${fmt(rmax,0)} Гц</text>`;
+  g+=`<path d="${rs.map((v,k)=>(k?'L':'M')+F.sx(D.rel[k]).toFixed(1)+','+(y0-v/rmax*18).toFixed(1)).join('')}" fill="none" stroke="var(--ink)" stroke-width="1.2"/>`;
+  s.innerHTML=g;
+  $('d3v').textContent=side(h.d);$('r3d').textContent=side(h.d);
+  $('r3rms').textContent=h.rms<1000?fmt(h.rms,1)+' Гц':fmt(h.rms/1000,1)+' кГц';$('r3box').className='read'+(h.rms>10?' alarm':'');
+}
+
+/* iso-Doppler map */
+const P=D.proj,merc=la=>Math.log(Math.tan(Math.PI/4+la*Math.PI/360));
+const X=lo=>(lo-P.lon0)/(P.lon1-P.lon0)*P.W,Y=la=>(merc(P.lat1)-merc(la))/(merc(P.lat1)-merc(P.lat0))*P.H;
+function drawT4(){
+  const s=$('s4'),t=relNow();
+  const C=D.crop||[31.5,41.8,41.6,47.2];const vx0=X(C[0]),vx1=X(C[1]),vy0=Y(C[3]),vy1=Y(C[2]);s.setAttribute('viewBox',`${vx0} ${vy0} ${vx1-vx0} ${vy1-vy0}`);s.setAttribute('preserveAspectRatio','xMidYMid slice');
+  const k=(vx1-vx0)/Math.max(s.clientWidth,1);
+  let g=`<rect x="${vx0}" y="${vy0}" width="${vx1-vx0}" height="${vy1-vy0}" fill="var(--sea)"/><path d="${D.land}" fill="var(--land)" stroke="var(--border)" stroke-width="${.8*k}"/>`;
+  g+=D.cities.filter(c=>c.lon>C[0]&&c.lon<C[1]&&c.lat>C[2]&&c.lat<C[3]).map(c=>`<circle cx="${X(c.lon)}" cy="${Y(c.lat)}" r="${2.2*k}" fill="var(--mute)"/><text x="${X(c.lon)+5*k}" y="${Y(c.lat)-4*k}" font-size="${11*k}" fill="var(--mute)">${esc(c.name)}</text>`).join('');
+  const trk=D.sat.track_long.map(p=>`${X(p[1]).toFixed(1)},${Y(p[0]).toFixed(1)}`).join(' ');
+  g+=`<polyline points="${trk}" fill="none" stroke="var(--ink)" stroke-width="${1.6*k}" stroke-dasharray="${5*k} ${4*k}"/>`;
+  const shown=D.iso.filter(q=>q.rel<=t);
+  shown.forEach((q,n)=>{const last=n===shown.length-1;for(const L of q.lines)g+=`<polyline points="${L.map(p=>`${X(p[1]).toFixed(1)},${Y(p[0]).toFixed(1)}`).join(' ')}" fill="none" stroke="${last?'#e8251a':'var(--ink)'}" stroke-width="${(last?2.4:1.2)*k}" opacity="${last?1:.55}"/>`;
+    if(last){g+=`<g transform="translate(${X(q.sat[1])},${Y(q.sat[0])})"><rect x="${-5*k}" y="${-5*k}" width="${10*k}" height="${10*k}" fill="var(--ink)"/><text x="${9*k}" y="${-8*k}" font-size="${12*k}" font-weight="600" fill="var(--ink)">FW-1</text></g>`;
+      const L=q.lines[0];if(L){const p=L[Math.floor(L.length*0.15)];g+=`<text x="${X(p[1])+6*k}" y="${Y(p[0])}" font-size="${12*k}" fill="var(--red2)" font-weight="600">${q.f>0?'+':''}${fmt(q.f/1000,1)} кГц</text>`}}});
+  const done=shown.length===D.iso.length&&i===N-1;
+  if(shown.length>=3){const e=D.est;g+=`<circle cx="${X(e.lon)}" cy="${Y(e.lat)}" r="${(done?7:12)*k}" fill="none" stroke="#e8251a" stroke-width="${2*k}"/>`;
+    if(done&&D.truth_box)g+=`<polygon points="${D.truth_box.map(p=>`${X(p[1])},${Y(p[0])}`).join(' ')}" fill="none" stroke="#e8251a" stroke-width="${1.6*k}" stroke-dasharray="${4*k} ${3*k}"/>`;
+    if(done)g+=`<polygon points="${D.square.corners.map(c=>`${X(c[1])},${Y(c[0])}`).join(' ')}" fill="none" stroke="var(--ink)" stroke-width="${1.4*k}"/><text x="${X(e.lon)+10*k}" y="${Y(e.lat)-10*k}" font-size="${13*k}" font-weight="600" fill="var(--ink)" paint-order="stroke" stroke="var(--land)" stroke-width="${3*k}">T01 · ${esc(D.square.pretty)}</text>`}
+  s.innerHTML=g;
+  $('r4n').textContent=shown.length+' з '+D.iso.length;
+  $('r4sq').textContent=done?`${D.square.pretty} · ${fmt(D.est.a95_km,2)} км`:'—';
+  $('r4truth').textContent=done?`Справжнє положення синтетичного спуфера — за ${fmt(D.truth.err_km,2)} км від оцінки.`+(D.truth_box?' Оцінка лежить у заданому квадраті (червоний пунктир).':''):'';
+}
+
+function render(){
+  const t=relNow();$('tNow').textContent=`T${t<0?'−':'+'}${Math.abs(Math.round(t))} с`;$('tCount').textContent=`вимір ${i+1} з ${N}`;$('range').value=i;
+  drawGeo();drawT0();drawT1();drawT2();drawT3();drawT4();
+}
+function tick(){if(i>=N-1){stop();return}i++;render();timer=setTimeout(tick,45)}
+function play(){if(i>=N-1)i=0;playing=true;$('play').textContent='❚❚ Пауза';tick()}
+function stop(){playing=false;clearTimeout(timer);$('play').textContent='▶ Пуск'}
+$('play').addEventListener('click',()=>playing?stop():play());
+$('range').addEventListener('input',e=>{stop();i=+e.target.value;render()});
+$('d3').addEventListener('input',e=>{hyp=+e.target.value;drawT3()});
+$('b3best').addEventListener('click',()=>{hyp=D.best;$('d3').value=hyp;drawT3()});
+$('b3mir').addEventListener('click',()=>{hyp=D.mirror;$('d3').value=hyp;drawT3()});
+const set2=m=>{mode2=m;$('m2raw').setAttribute('aria-pressed',m==='raw');$('m2cor').setAttribute('aria-pressed',m==='corr');drawT2()};
+$('m2raw').addEventListener('click',()=>set2('raw'));$('m2cor').addEventListener('click',()=>set2('corr'));
+document.addEventListener('keydown',e=>{if(e.target.closest('input,select'))return;if(e.code==='Space'){e.preventDefault();playing?stop():play()}});
+hyp=Math.max(0,D.best-22);$('d3').value=hyp;   // start with a wrong guess so the fit is visible
+i=Math.floor(N*0.55);
+const ro=new ResizeObserver(()=>render());['geo','s0','s1','s2','s3','s4'].forEach(id=>ro.observe($(id)));
+render();
+})();
+</script>
+</body>
+</html>

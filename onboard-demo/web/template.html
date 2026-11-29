@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Falco Wings — демо</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: mission control console — calm, exact, one alarm colour for hostile emitters.
+   IDEA: the operator screen of a satellite ground segment, replaying one pass.
+   PICTURE: the Black Sea map with the pass, listening zone, located emitters and evidence.
+   COLOUR and TYPE: steel panels, black ink, alarm red #e8251a; night #16191c. Inter Tight + Inter.
+   LAYOUT: flow steps | dominant map | context panel; timeline under; catalog and system below. */
+:root{color-scheme:light dark;
+--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#ffffff,#1e2226);--panel2:light-dark(#eef1f3,#252a2f);
+--ink:light-dark(#0b0d0e,#e9edf0);--mute:light-dark(#56616a,#9aa6af);--line:light-dark(#c3cbd1,#343b41);
+--red:#e8251a;--red2:light-dark(#9c1a12,#ff7a70);--ok:light-dark(#0b0d0e,#e9edf0);
+--sea:light-dark(#9fb4c3,#0b141a);--land:light-dark(#f7f8f9,#2b3238);--border:light-dark(#9aa5ad,#414a51);
+--grid:light-dark(rgba(0,0,0,.07),rgba(255,255,255,.06));--sat:light-dark(#0b0d0e,#ffffff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:600;margin:0;line-height:1.08;text-wrap:balance}
+button{font:inherit;color:inherit}
+.wrap{max-width:1680px;margin:0 auto;padding:14px max(2vw,12px) 40px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end;padding:6px 2px 14px}
+.brand h1{font-size:clamp(26px,3vw,40px)}
+.brand p{margin:4px 0 0;color:var(--mute);max-width:72ch}
+.kpis{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.kpi{background:var(--panel);border-radius:10px;padding:8px 14px;min-width:132px}
+.kpi b{display:block;font:600 26px/1.1 "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi span{font-size:13px;color:var(--mute)}
+.kpi.clock b{font-size:30px}
+.app{display:grid;grid-template-columns:230px minmax(0,1fr) 380px;gap:12px;align-items:start}
+.card{background:var(--panel);border-radius:12px;padding:14px}
+.flow{display:flex;flex-direction:column;gap:6px;padding:10px}
+.step{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;text-align:left;background:none;border:0;border-radius:9px;padding:9px 8px;cursor:pointer;min-height:44px}
+.step:hover{background:var(--panel2)}
+.step:focus-visible,.btn:focus-visible,.chip:focus-visible,.tab:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.step i{font-style:normal;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:600 13px "Inter Tight",sans-serif;border:1.5px solid var(--line);color:var(--mute)}
+.step b{display:block;font-weight:600;font-size:14px;line-height:1.25}
+.step small{display:block;color:var(--mute);font-size:13px;line-height:1.3}
+.step.done i{background:var(--ink);border-color:var(--ink);color:var(--panel)}
+.step.now{background:var(--panel2)}
+.step.now i{border-color:var(--red);color:var(--red);box-shadow:0 0 0 3px color-mix(in srgb,var(--red) 22%,transparent)}
+.step.sel{outline:1.5px solid var(--line)}
+.mapcard{padding:0;overflow:hidden;position:relative}
+.maptools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+.maptools .sp{flex:1}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;min-height:34px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.map{display:block;width:100%;height:auto;background:var(--sea)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;padding:8px 12px;font-size:13px;color:var(--mute);border-top:1px solid var(--line)}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.sw{width:12px;height:12px;border-radius:50%;display:inline-block}
+.panel{display:flex;flex-direction:column;gap:12px}
+.panel h2{font-size:22px}
+.panel h3{font-size:15px;margin-top:4px}
+.panel p{margin:0}
+.lead{color:var(--mute);font-size:14px}
+.rows{display:flex;flex-direction:column;gap:6px}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--panel2);border-radius:8px;padding:7px 9px;font-size:13px}
+.row .id{font:600 14px "Inter Tight",sans-serif}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:3px}
+.bar>div{height:100%;background:var(--ink)}
+.bar.r>div{background:var(--red)}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill.spoofing,.pill.meaconing,.pill.jamming{background:var(--red);color:#fff}
+.pill.genuine{background:var(--line);color:var(--ink)}
+.pill.ok{background:var(--ink);color:var(--panel)}
+.pill.warn{border:1px solid var(--red);color:var(--red2)}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:13px}
+.kv dt{color:var(--mute)}.kv dd{margin:0;font-variant-numeric:tabular-nums}
+.fig{position:relative;width:100%}
+.fig svg{display:block;width:100%;height:100%}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:none;border-radius:7px;padding:5px 10px;font:600 13px "Inter Tight",sans-serif;cursor:pointer;min-height:34px}
+.tab[aria-selected=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+pre{background:var(--panel2);border-radius:8px;padding:10px;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto;margin:0;white-space:pre}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;cursor:pointer;min-height:36px;font-size:13px}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+.timeline{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:12px;align-items:center;margin-top:12px;padding:10px 14px}
+.timeline .t{font:600 15px "Inter Tight",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scrub{position:relative;height:44px}
+.scrub input{position:absolute;inset:0;width:100%;margin:0;opacity:0;cursor:pointer;z-index:2}
+.scrub .trk{position:absolute;left:0;right:0;top:19px;height:6px;border-radius:3px;background:var(--line)}
+.scrub .fill{position:absolute;left:0;top:19px;height:6px;border-radius:3px;background:var(--ink)}
+.scrub .knob{position:absolute;top:13px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--red);box-shadow:0 0 0 3px var(--panel)}
+.scrub .mk{position:absolute;top:30px;font-size:11px;color:var(--mute);transform:translateX(-50%);white-space:nowrap}
+.scrub .tick{position:absolute;top:15px;width:2px;height:14px;background:var(--mute);margin-left:-1px}
+.opts{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);flex-wrap:wrap}
+.opts label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.below{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.below .wide{grid-column:1/-1}
+.below .card h2{font-size:22px;margin-bottom:10px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{text-align:left;font-weight:600;color:var(--mute);border-bottom:1px solid var(--line);padding:6px 8px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:7px 8px;vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.cbars{display:flex;flex-direction:column;gap:10px}
+.cb{display:grid;grid-template-columns:90px minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:13px}
+.cb .b{height:18px;background:var(--panel2);border-radius:4px;position:relative}
+.cb .b>div{position:absolute;inset:0 auto 0 0;background:var(--ink);border-radius:4px}
+.cb .b>em{position:absolute;inset:0 auto 0 0;border-right:2px solid var(--red)}
+.arch{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:6px}
+.arch div{background:var(--panel2);border-radius:8px;padding:10px;font-size:13px}
+.arch b{display:block;font-family:"Inter Tight",sans-serif;font-size:14px;margin-bottom:2px}
+ul.plain{margin:6px 0 0;padding-left:18px;font-size:14px}
+ul.plain li{margin:3px 0}
+.note{font-size:12.5px;color:var(--mute)}
+.sar{position:relative;border-radius:8px;overflow:hidden;background:#000}
+.sar img{display:block;width:100%;height:auto;image-rendering:pixelated}
+.sar svg{position:absolute;inset:0;width:100%;height:100%}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mini{background:var(--panel2);border-radius:8px;padding:8px 10px}
+.mini b{display:block;font:600 22px/1.1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.mini span{font-size:12.5px;color:var(--mute)}
+@keyframes pulse{0%{r:6;opacity:.9}100%{r:26;opacity:0}}
+.pulse{animation:pulse 1.4s ease-out infinite}
+@media (prefers-reduced-motion:reduce){.pulse{animation:none}}
+@media(max-width:1280px){.app{grid-template-columns:minmax(0,1fr) 360px}.flow{grid-column:1/-1;flex-direction:row;overflow-x:auto}.step{min-width:190px}}
+@media(max-width:900px){.app,.below{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:minmax(0,1fr)}.kpis{justify-content:flex-start}.timeline{grid-template-columns:auto minmax(0,1fr);}.timeline .opts,.timeline .scrub{grid-column:1/-1}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;color:var(--mute);white-space:normal}.stack td:empty{display:none}.kpi{min-width:0;flex:1 1 40%}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Falco Wings: супутник, що бачить GNSS-спуфінг знизу</h1>
+      <p id="sub"></p>
+    </div>
+    <div class="kpis">
+      <div class="kpi clock"><b id="kClock">--:--:--</b><span>UTC</span></div>
+      <div class="kpi"><b id="kFound">0</b><span>джерел виявлено</span></div>
+      <div class="kpi"><b id="kAcc">—</b><span>похибка, 95%</span></div>
+      <div class="kpi"><b id="kAlert">—</b><span>від сигналу до сповіщення</span></div>
+    </div>
+  </header>
+
+  <div class="app">
+    <nav class="card flow" id="flow" aria-label="Етапи"></nav>
+    <section class="card mapcard">
+      <div class="maptools">
+        <button class="chip" id="tTruth" aria-pressed="false">Справжні позиції</button>
+        <button class="chip" id="tAis" aria-pressed="true">AIS</button>
+        <button class="chip" id="tAdsb" aria-pressed="true">ADS-B</button>
+        <span class="sp"></span>
+        <span class="note" id="mapNote"></span>
+      </div>
+      <svg class="map" id="map" role="img" aria-label="Карта з прольотом супутника"></svg>
+      <div class="legend">
+        <span><svg width="22" height="10"><line x1="1" y1="5" x2="21" y2="5" stroke="currentColor" stroke-width="2"/></svg>траса FW-1</span>
+        <span><span class="sw" style="border:1.5px dashed currentColor"></span>зона прослуховування (ел. ≥ 10°)</span>
+        <span><span class="sw" style="background:var(--red)"></span>джерело підробки</span>
+        <span><span class="sw" style="background:var(--ink);width:7px;height:7px"></span>судно (AIS)</span>
+        <span><span class="sw" style="background:var(--red);width:7px;height:7px"></span>підроблена позиція AIS</span>
+        <span><svg width="12" height="12"><path d="M6 1 L11 6 L6 11 L1 6Z" fill="none" stroke="currentColor"/></svg>детекція Sentinel-1</span>
+      </div>
+    </section>
+    <aside class="card panel" id="panel" aria-live="polite"></aside>
+  </div>
+
+  <div class="card timeline">
+    <button class="btn primary" id="play" aria-label="Відтворення">▶ Пуск</button>
+    <span class="t" id="tRel">T−300 с</span>
+    <div class="scrub" id="scrub">
+      <div class="trk"></div><div class="fill" id="fill"></div><div class="knob" id="knob"></div>
+      <input type="range" id="range" min="0" max="1" value="0" aria-label="Час прольоту">
+    </div>
+    <div class="opts">
+      <label><input type="checkbox" id="autoPause" checked> пауза на кожному етапі</label>
+      <label>швидкість <select id="speed"><option value="140">×0.5</option><option value="70" selected>×1</option><option value="30">×2</option></select></label>
+    </div>
+  </div>
+
+  <div class="below">
+    <section class="card wide">
+      <h2>Каталог виявлених джерел</h2>
+      <div id="catalog"></div>
+      <p class="note" style="margin-top:8px">Квадрат — MGRS; розмір залежить від похибки (1 км при похибці до 1 км, 10 км до 10 км). Нав'язана позиція — те, що бачать жертви спуфінгу.</p>
+    </section>
+    <section class="card">
+      <h2>Від одного супутника до сузір'я</h2>
+      <div class="cbars" id="cbars"></div>
+      <p class="note" style="margin-top:10px">Середній і найдовший інтервал між прольотами над акваторією (кут місця ≥ 15°), сонячно-синхронні орбіти 550 км, розподіл за місцевим часом. Розрахунок на 72 год.</p>
+    </section>
+    <section class="card">
+      <h2>Як це влаштовано</h2>
+      <div class="arch">
+        <div><b>Зенітна антена</b>Приймач Galileo E1 з OSNMA: довірені позиція і час супутника. Наземний спуфер не може прийти «згори».</div>
+        <div><b>Надирна антена</b>L1/E1, знімки IQ по 20 мс за тригером потужності. Справжні GNSS тут лише слабкі відбиття.</div>
+        <div><b>Falco OBC</b>ATSAMV71: ознаки, класифікатор, доплерівська локалізація, каталог у eMMC.</div>
+        <div><b>Канал на Землю</b><span id="archRadio"></span></div>
+        <div><b>Наземний сегмент</b>Злиття з AIS і Sentinel-1 (Copernicus), розв'язання неоднозначностей, впевненість.</div>
+        <div><b>Сповіщення</b>Чернетки NOTAM/NAVAREA для ANSP і морських служб, API для авіакомпаній і судноплавства.</div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Що спрощено в демо</h2>
+      <ul class="plain">
+        <li>Сферична Земля, кругові орбіти; Galileo і GPS — моделі Walker, а не реальні альманахи.</li>
+        <li>Сигнали — на рівні ознак і бюджету лінії, без IQ. Модулі готові до заміни на gps-sdr-sim / GNSS-SDR.</li>
+        <li>Джерела, AIS-треки, детекції Sentinel-1 і рейси — синтетичні. Справжні дані підключаються через ті самі інтерфейси.</li>
+        <li>Класифікатор навчено на синтетичних ознаках (RandomForest) — заглушка для моделі ML-команди.</li>
+      </ul>
+    </section>
+  </div>
+</div>
+<!--DATA-->
+<script>
+(async()=>{
+const el=document.getElementById('data');
+let D;
+try{D=el?JSON.parse(el.textContent):await (await fetch('scenario.json')).json()}catch(e){document.getElementById('panel').textContent='Не вдалося завантажити сценарій.';return}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const P=D.proj, merc=la=>Math.log(Math.tan(Math.PI/4+la*Math.PI/360));
+const X=lo=>(lo-P.lon0)/(P.lon1-P.lon0)*P.W, Y=la=>(merc(P.lat1)-merc(la))/(merc(P.lat1)-merc(P.lat0))*P.H;
+const pxkm=la=>P.W/((P.lon1-P.lon0)*111.32*Math.cos(la*Math.PI/180));
+const f1=v=>Number(v).toFixed(1).replace('.',','), f2=v=>Number(v).toFixed(2).replace('.',',');
+const T=D.tracks, M=D.meta, DL=D.downlink;
+const R=M.region||{sea_loc:'над Чорним морем',sar_caption:'',radio_text:'',truth_box:null};
+const BOX=R.truth_box;
+{const d=M.date.split('-').reverse().join('.');
+ $('sub').textContent=`LEO-кубсат із двома антенами. Зенітна веде навігацію за Galileo з OSNMA, надирна шукає підробні GNSS-сигнали із Землі. Один проліт ${R.sea_loc}, від першого сигналу до сповіщення для авіації та флоту. Синтетичний сценарій, ${d}.`+(BOX?` Спуфер стоїть у заданому квадраті ${BOX[2][0].toFixed(3).replace('.',',')}–${BOX[0][0].toFixed(3).replace('.',',')}° пн. ш., ${BOX[0][1].toFixed(3).replace('.',',')}–${BOX[1][1].toFixed(3).replace('.',',')}° сх. д.`:'');
+ $('archRadio').textContent=R.radio_text||'UHF 9,6 кбіт/с для каталогу (кілобайти), S-діапазон для знімків IQ.';
+ $('map').setAttribute('aria-label',`Карта ${R.sea_gen||''} з прольотом супутника`);}
+const TYPE={spoofing:'спуфінг',meaconing:'ретрансляція (meaconing)',jamming:'глушіння',genuine:'справжній / відбиття'};
+const TYPE_S={spoofing:'спуфінг',meaconing:'ретрансляція',jamming:'глушіння',genuine:'норма'};
+const VER={verified_ais_sar:'AIS + Sentinel-1',verified_ais:'AIS',partial:'частково',unverified:'не підтверджено'};
+const VER_S={verified_ais_sar:'AIS + S1',verified_ais:'AIS',partial:'частково',unverified:'ні'};
+const firstDet=Math.min(...T.map(t=>t.t_first)), lastDet=Math.max(...T.map(t=>t.t_last));
+const JDL=DL.j_dl, JEND=Math.min(M.nt-1,JDL+14), GF=30, NF=JEND+1+GF;
+const tAbs=f=>{if(f<=JEND)return M.t_tca_abs+M.rel0+f*M.step;const a=M.t_tca_abs+M.rel0+JEND*M.step;const b=hms(M.issue_utc);return a+(b-a)*(f-JEND)/GF};
+function hms(s){const[a,b,c]=s.split(':').map(Number);return a*3600+b*60+c}
+const fmt=t=>{t=Math.round(t);return[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(v=>String(v).padStart(2,'0')).join(':')};
+const STEPS=[
+ {n:'Навігація супутника',d:'Зенітна антена, Galileo OSNMA',f:0},
+ {n:'Сигнали знизу',d:'Надирна антена слухає Землю',f:firstDet},
+ {n:'Класифікація на борту',d:'Falco OBC: ознаки + ML',f:firstDet+30},
+ {n:'Локалізація',d:'Крива доплера → квадрат',f:firstDet+90},
+ {n:'Скидання на Землю',d:DL.gs.short||DL.gs.name,f:JDL},
+ {n:'Верифікація',d:'AIS + Sentinel-1 (Copernicus)',f:JEND+1},
+ {n:'Сповіщення',d:'Авіація і флот: NOTAM, NAVAREA, API',f:JEND+16},
+];
+const phaseOf=f=>{let p=0;STEPS.forEach((s,i)=>{if(f>=s.f)p=i});return p};
+let frame=0,playing=false,view=null,selTrack=T[0].id,truth=false,showAis=true,showAdsb=true,timer=null,lastPhase=0,alertTab=T[0].id;
+
+/* ---------- static map ---------- */
+const map=$('map');map.setAttribute('viewBox',`0 0 ${P.W} ${P.H}`);
+let grid='';for(let lo=24;lo<=43;lo+=2)grid+=`M${X(lo).toFixed(1)},0V${P.H}`;for(let la=40;la<=49;la+=1)grid+=`M0,${Y(la).toFixed(1)}H${P.W}`;
+const cities=D.map.cities.filter(c=>c.name!=='Івано-Франківськ').map(c=>`<g transform="translate(${X(c.lon).toFixed(1)},${Y(c.lat).toFixed(1)})"><circle r="2.2" fill="var(--mute)"/><text x="5" y="-4" font-size="11" fill="var(--mute)">${esc(c.name)}</text></g>`).join('');
+const longTrack=D.sat.track_long.map(p=>`${X(p[1]).toFixed(1)},${Y(p[0]).toFixed(1)}`).join(' ');
+map.innerHTML=`<path d="${grid}" stroke="var(--grid)" stroke-width="1" fill="none"/>
+<path d="${D.map.land}" fill="var(--land)" stroke="var(--border)" stroke-width=".6"/>
+<path d="${D.map.borders}" fill="none" stroke="var(--border)" stroke-width=".7" stroke-dasharray="3 3"/>
+<polyline points="${longTrack}" fill="none" stroke="var(--mute)" stroke-width="1" stroke-dasharray="2 4" opacity=".7"/>
+<g>${cities}</g><g id="dyn"></g>`;
+const dyn=$('dyn');
+
+function circlePts(lat,lon,km){const R=6371,d=km/R,la=lat*Math.PI/180,lo=lon*Math.PI/180,o=[];for(let b=0;b<=360;b+=5){const br=b*Math.PI/180;const la2=Math.asin(Math.sin(la)*Math.cos(d)+Math.cos(la)*Math.sin(d)*Math.cos(br));const lo2=lo+Math.atan2(Math.sin(br)*Math.sin(d)*Math.cos(la),Math.cos(d)-Math.sin(la)*Math.sin(la2));o.push(`${X(lo2*180/Math.PI).toFixed(1)},${Y(la2*180/Math.PI).toFixed(1)}`)}return o.join(' ')}
+function ellipse(lat,lon,a,b,ang,cls){const k=pxkm(lat);const rx=Math.max(a*k,2.5),ry=Math.max(b*k,2.5);return `<ellipse cx="${X(lon).toFixed(1)}" cy="${Y(lat).toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" transform="rotate(${(ang-90).toFixed(1)} ${X(lon).toFixed(1)} ${Y(lat).toFixed(1)})" ${cls}/>`}
+function locState(t,f){/* what the system knows about track t at frame f */
+  if(f<t.t_first)return null;
+  const ground=f>JEND, onboard=f>=DL.j_loc;
+  if(onboard){
+    if(t.alt&&!ground)return{lat:t.est.lat,lon:t.est.lon,a:t.est.a95_km,b:t.est.b95_km,ang:t.est.ang,amb:true,mlat:t.alt.lat,mlon:t.alt.lon,ma:t.alt.a95_km,mb:t.alt.b95_km,mang:t.alt.ang,final:true};
+    return{lat:t.est.lat,lon:t.est.lon,a:t.est.a95_km,b:t.est.b95_km,ang:t.est.ang,amb:false,final:true};
+  }
+  let c=null;for(const q of t.checkpoints)if(q.j<=f)c=q;
+  if(!c)return{pending:true};
+  return{lat:c.lat,lon:c.lon,a:c.a95,b:c.b95,ang:c.ang,amb:c.amb,mlat:c.mlat,mlon:c.mlon,ma:c.a95,mb:c.b95,mang:c.ang};
+}
+
+function drawMap(){
+  const f=frame, j=Math.min(f,JEND), ground=f>JEND, ph=phaseOf(f);
+  const sl=D.sat.lat[j], so=D.sat.lon[j];
+  let s='';
+  // listening zone
+  if(!ground)s+=`<polygon points="${circlePts(sl,so,1670)}" fill="color-mix(in srgb,var(--sat) 5%,transparent)" stroke="var(--sat)" stroke-width="1" stroke-dasharray="5 5" opacity=".6"/>`;
+  // track past / future
+  const past=[],fut=[];for(let i=0;i<=JEND;i+=2){const p=`${X(D.sat.lon[i]).toFixed(1)},${Y(D.sat.lat[i]).toFixed(1)}`;(i<=j?past:fut).push(p)}
+  past.push(`${X(so).toFixed(1)},${Y(sl).toFixed(1)}`);
+  s+=`<polyline points="${past.join(' ')}" fill="none" stroke="var(--sat)" stroke-width="2.2"/><polyline points="${fut.join(' ')}" fill="none" stroke="var(--sat)" stroke-width="1.2" stroke-dasharray="4 4" opacity=".55"/>`;
+  // Sentinel-1 footprint + detections
+  if(ph>=5){
+    s+=`<polygon points="${D.sar.footprint.map(p=>`${X(p[1]).toFixed(1)},${Y(p[0]).toFixed(1)}`).join(' ')}" fill="color-mix(in srgb,var(--ink) 6%,transparent)" stroke="var(--ink)" stroke-width="1" stroke-dasharray="1 3"/>`;
+    s+=`<text x="${X(D.sar.footprint[3][1]).toFixed(1)}" y="${(Y(D.sar.footprint[3][0])-6).toFixed(1)}" font-size="11" fill="var(--ink)">Sentinel-1, ${esc(D.sar.time)} UTC</text>`;
+    s+=D.sar.detections.map(d=>`<path d="M${X(d[1]).toFixed(1)},${(Y(d[0])-4).toFixed(1)}l4,4l-4,4l-4,-4z" fill="none" stroke="var(--ink)" stroke-width="1.2"/>`).join('');
+    s+=D.sar.pairs.map(p=>`<line x1="${X(p.ais[1]).toFixed(1)}" y1="${Y(p.ais[0]).toFixed(1)}" x2="${X(p.sar[1]).toFixed(1)}" y2="${Y(p.sar[0]).toFixed(1)}" stroke="var(--red)" stroke-width="1.2" stroke-dasharray="3 2"/>`).join('');
+  }
+  // AIS
+  if(showAis){
+    s+=D.ais.ships.map(sh=>{const r=sh.rep_tail[sh.rep_tail.length-1];if(r[0]>90)return `<circle cx="${X(sh.true_now[1]).toFixed(1)}" cy="${Y(sh.true_now[0]).toFixed(1)}" r="3.2" fill="none" stroke="var(--red)" stroke-width="1" opacity="${truth?1:0}"/>`;
+      const bad=sh.flag&&sh.spoofed_now;return `<circle cx="${X(r[1]).toFixed(1)}" cy="${Y(r[0]).toFixed(1)}" r="${bad?3:2.2}" fill="${bad?'var(--red)':'var(--ink)'}" opacity="${bad?1:.75}"><title>${esc(sh.name)} · MMSI ${sh.mmsi}${bad?' · підроблена позиція':''}</title></circle>`+(truth&&bad?`<circle cx="${X(sh.true_now[1]).toFixed(1)}" cy="${Y(sh.true_now[0]).toFixed(1)}" r="2.4" fill="none" stroke="var(--ink)"/>`:'')}).join('');
+  }
+  // ADS-B
+  if(showAdsb){
+    s+=D.adsb.map(a=>{const bad=a.track&&ph>=1&&f>=(T.find(t=>t.id===a.track)?.t_first??1e9);return `<g transform="translate(${X(a.lon).toFixed(1)},${Y(a.lat).toFixed(1)}) rotate(${a.hdg})"><path d="M0,-6 L4,5 L0,3 L-4,5Z" fill="${bad&&ph>=5?'var(--red)':'var(--ink)'}" opacity=".85"><title>${esc(a.cs)} FL${a.fl} NIC ${a.nic}</title></path></g>`}).join('');
+  }
+  if(truth&&BOX)s+=`<polygon points="${BOX.map(p=>`${X(p[1]).toFixed(1)},${Y(p[0]).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--red)" stroke-width="2"/><text x="${(X(BOX[1][1])+8).toFixed(1)}" y="${(Y(BOX[1][0])-6).toFixed(1)}" font-size="11" fill="var(--red2)">заданий квадрат</text>`;
+  // truth emitters
+  if(truth)s+=T.map(t=>`<g transform="translate(${X(t.truth.lon).toFixed(1)},${Y(t.truth.lat).toFixed(1)})"><circle r="9" fill="none" stroke="var(--red)" stroke-width="1.4" stroke-dasharray="2 2"/><text x="11" y="13" font-size="10.5" fill="var(--red2)">істина: ${esc(TYPE_S[t.truth.type])}</text></g>`).join('');
+  // located emitters
+  for(const t of T){
+    const L=locState(t,f);if(!L||L.pending)continue;
+    const selc=t.id===selTrack;
+    const strong=L.final?'fill="color-mix(in srgb,var(--red) 18%,transparent)" stroke="var(--red)" stroke-width="1.6"':'fill="color-mix(in srgb,var(--red) 8%,transparent)" stroke="var(--red)" stroke-width="1" stroke-dasharray="4 3"';
+    s+=ellipse(L.lat,L.lon,L.a,L.b,L.ang,strong);
+    if(L.amb)s+=ellipse(L.mlat,L.mlon,L.ma??L.a,L.mb??L.b,L.mang??L.ang,'fill="none" stroke="var(--red)" stroke-width="1" stroke-dasharray="2 3"')+`<text x="${(X(L.mlon)+8).toFixed(1)}" y="${(Y(L.mlat)+4).toFixed(1)}" font-size="11" fill="var(--red2)">${t.id}?</text>`;
+    if(L.final){
+      const sq=t.square;
+      if(sq&&(!t.alt||ground))s+=`<polygon points="${sq.corners.map(c=>`${X(c[1]).toFixed(1)},${Y(c[0]).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--ink)" stroke-width="1.2"/>`;
+      s+=`<g transform="translate(${X(L.lon).toFixed(1)},${Y(L.lat).toFixed(1)})"><path d="M-6,0H6M0,-6V6" stroke="var(--red)" stroke-width="2"/>${selc?'<circle r="11" fill="none" stroke="var(--ink)" stroke-width="1.5"/>':''}<text x="9" y="-7" font-size="12" font-weight="600" fill="var(--ink)" paint-order="stroke" stroke="var(--land)" stroke-width="3">${t.id}${(!t.alt||ground)?' · '+esc(t.square.pretty):''}</text></g>`;
+      if(t.fake_pvt&&t.cls==='spoofing'&&ph>=3)s+=`<line x1="${X(L.lon).toFixed(1)}" y1="${Y(L.lat).toFixed(1)}" x2="${X(t.fake_pvt.lon).toFixed(1)}" y2="${Y(t.fake_pvt.lat).toFixed(1)}" stroke="var(--red)" stroke-width="1" stroke-dasharray="1 2"/><circle cx="${X(t.fake_pvt.lon).toFixed(1)}" cy="${Y(t.fake_pvt.lat).toFixed(1)}" r="3" fill="none" stroke="var(--red)" stroke-width="1.2"/>`;
+    }
+  }
+  // ground station + downlink
+  const gx0=X(DL.gs.lon),gy0=Y(DL.gs.lat),gOff=gx0<0||gx0>P.W||gy0<0||gy0>P.H;
+  const gx=Math.min(Math.max(gx0,14),P.W-14),gy=Math.min(Math.max(gy0,14),P.H-14);
+  const right=gx>P.W*0.6;
+  s+=`<g transform="translate(${gx.toFixed(1)},${gy.toFixed(1)})">${gOff?`<path d="M-8,-7 L8,0 L-8,7Z" fill="var(--ink)" transform="rotate(${(Math.atan2(gy0-gy,gx0-gx)*180/Math.PI).toFixed(0)})"/>`:'<path d="M-6,6 L0,-4 L6,6Z" fill="var(--ink)"/>'}<text x="${right?-12:9}" y="${gOff?18:4}" text-anchor="${right?'end':'start'}" font-size="11.5" font-weight="600" fill="var(--ink)" paint-order="stroke" stroke="var(--land)" stroke-width="3">${esc(DL.gs.name)}${gOff?' →':''}</text></g>`;
+  if(f>=JDL&&f<=JEND)s+=`<line x1="${X(so).toFixed(1)}" y1="${Y(sl).toFixed(1)}" x2="${gx.toFixed(1)}" y2="${gy.toFixed(1)}" stroke="var(--red)" stroke-width="2" stroke-dasharray="6 4"><animate attributeName="stroke-dashoffset" from="20" to="0" dur=".6s" repeatCount="indefinite"/></line>`;
+  // satellite + detection pulses
+  if(!ground){
+    const active=T.filter(t=>t.t_idx.includes(j)).length;
+    const sx=X(so).toFixed(1),sy=Y(sl).toFixed(1);
+    if(active)s+=`<circle cx="${sx}" cy="${sy}" r="8" fill="none" stroke="var(--red)" stroke-width="2" class="pulse"/>`;
+    const xo=X(so),yo=Y(sl);
+    if(yo>P.H||yo<0||xo<0||xo>P.W){const cx=Math.min(Math.max(xo,30),P.W-30),cy=Math.min(Math.max(yo,24),P.H-14);const dkm=Math.round(Math.abs(sl-Math.min(Math.max(sl,P.lat0),P.lat1))*111.2);
+      s+=`<g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)})"><path d="M-9,-8 L0,6 L9,-8Z" fill="var(--sat)" transform="rotate(${yo<0?180:0})"/><text x="13" y="0" font-size="12" font-weight="600" fill="var(--sat)" paint-order="stroke" stroke="var(--sea)" stroke-width="3">FW-1 за ${dkm} км ${yo>P.H?'на південь':'на північ'}</text></g>`;}
+    s+=`<g transform="translate(${sx},${sy})"><rect x="-5" y="-5" width="10" height="10" fill="var(--sat)"/><rect x="-17" y="-2.5" width="10" height="5" fill="none" stroke="var(--sat)" stroke-width="1.5"/><rect x="7" y="-2.5" width="10" height="5" fill="none" stroke="var(--sat)" stroke-width="1.5"/><text x="12" y="-10" font-size="12" font-weight="600" fill="var(--sat)">FW-1</text></g>`;
+  }
+  dyn.innerHTML=s;
+  $('mapNote').textContent=ground?'наземний сегмент':`супутник: ${f1(sl)}° пн. ш., ${f1(so)}° сх. д., 550 км`;
+}
+
+/* ---------- panel views ---------- */
+function activeSnaps(j){return T.filter(t=>t.t_idx.includes(j)).map(t=>{const i=t.t_idx.indexOf(j);return{t,i}})}
+function votesUpTo(t,f){const v={genuine:0,spoofing:0,meaconing:0,jamming:0};for(let i=0;i<t.t_idx.length&&t.t_idx[i]<=f;i++)v[t.snap_cls[i]]++;return v}
+function trackTabs(onclick,cur){return `<div class="tabs" role="tablist">${T.map(t=>`<button class="tab" role="tab" aria-selected="${t.id===cur}" data-${onclick}="${t.id}">${t.id}</button>`).join('')}</div>`}
+
+function vNav(f){
+  const j=Math.min(f,JEND),z=D.zenith,R=92,cx=110,cy=110;
+  const pts=z.sky_tca.map(s=>{const r=(90-s.el)/90*R,a=s.az*Math.PI/180;const x=cx+r*Math.sin(a),y=cy-r*Math.cos(a);const gal=s.prn[0]==='E';return `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)})">${gal?'<circle r="5" fill="var(--ink)"/>':'<circle r="4.5" fill="none" stroke="var(--ink)" stroke-width="1.4"/>'}<text x="7" y="4" font-size="9.5" fill="var(--mute)">${esc(s.prn)}</text></g>`}).join('');
+  return `<h2>1 · Навігація супутника</h2>
+  <p class="lead">Зенітна антена приймає Galileo і GPS згори. Galileo OSNMA криптографічно підтверджує навігаційні повідомлення, тож позиція і час супутника — довірена основа для всіх подальших вимірів.</p>
+  <div class="fig" style="height:220px"><svg viewBox="0 0 220 220" role="img" aria-label="Небо над супутником"><circle cx="110" cy="110" r="92" fill="none" stroke="var(--line)"/><circle cx="110" cy="110" r="46" fill="none" stroke="var(--line)" stroke-dasharray="2 3"/><text x="110" y="12" text-anchor="middle" font-size="10" fill="var(--mute)">Пн</text>${pts}</svg></div>
+  <div class="grid2"><div class="mini"><b>${z.n_gal[j]}</b><span>Galileo видно (●)</span></div><div class="mini"><b>${z.n_gps[j]}</b><span>GPS видно (○)</span></div></div>
+  <dl class="kv"><dt>OSNMA, ланцюг TESLA</dt><dd><span class="pill ok">перевірено</span></dd><dt>OSNMA, MACK</dt><dd><span class="pill ok">перевірено</span></dd><dt>Похибка позиції</dt><dd>${f1(z.pos_err_m)} м</dd><dt>Похибка часу</dt><dd>${z.time_err_ns} нс</dd></dl>
+  <p class="note">Самозахист: сигнал наземного спуфера приходить у задню пелюстку зенітної антени (−25 дБі) і не проходить OSNMA.</p>`;
+}
+function vSense(f){
+  const j=Math.min(f,JEND),act=activeSnaps(j),refl=D.refl.filter(r=>r[0]===j).length;
+  const rows=act.map(({t,i})=>{const c=t.cn0[i],dn=t.dn[i];const lvl=t.cls==='jamming'?`ΔN ${f1(dn)} дБ`:`C/N₀ ${f1(c)} дБ·Гц`;const w=t.cls==='jamming'?Math.min(dn/8,1):Math.min((c-25)/30,1);
+    return `<div class="row"><span class="id">${t.id}</span><div>${lvl}${t.cls!=='jamming'?` · ${t.features.n_prn|0} PRN`:''}<div class="bar r"><div style="width:${(w*100).toFixed(0)}%"></div></div></div><span title="надир − зеніт">+${f1(t.features.nadir_minus_zenith_db)} дБ</span></div>`}).join('');
+  return `<h2>2 · Сигнали знизу</h2>
+  <p class="lead">Надирна антена дивиться на Землю. Справжній GNSS тут — лише слабкі відбиття. Сильний сигнал, що в надирній антені на ~27 дБ потужніший, ніж у зенітній, іде із Землі.</p>
+  <h3>Зараз у прийомі</h3>
+  <div class="rows">${rows||'<p class="note">Підозрілих сигналів немає.</p>'}</div>
+  <div class="grid2"><div class="mini"><b>${refl}</b><span>відбиття GNSS-R (норма)</span></div><div class="mini"><b>${act.length}</b><span>підозрілих джерел</span></div></div>
+  <p class="note">Ознаки на знімок: C/N₀, різниця надир − зеніт, відхилення доплера від справжніх супутників (~20 кГц), спільний доплер усіх PRN, OSNMA, підйом шуму.</p>`;
+}
+function vClass(f){
+  const ml=D.ml;
+  const rows=T.filter(t=>t.t_first<=f).map(t=>{const v=votesUpTo(t,f),n=Object.values(v).reduce((a,b)=>a+b,0);const best=Object.entries(v).sort((a,b)=>b[1]-a[1])[0][0];
+    return `<div class="row"><span class="id">${t.id}</span><div><span class="pill ${best}">${TYPE_S[best]}</span> <span class="note">${n} знімків</span><div class="bar r"><div style="width:${(v[best]/Math.max(n,1)*100).toFixed(0)}%"></div></div></div><span>${(v[best]/Math.max(n,1)*100).toFixed(0)}%</span></div>`}).join('');
+  const cm=ml.confusion,cl=ml.classes.map(c=>TYPE_S[c]);
+  const tbl=`<table><thead><tr><th>істина \\ прогноз</th>${cl.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${cm.map((r,i)=>`<tr><td>${cl[i]}</td>${r.map((v,k)=>`<td class="n" style="${i===k?'font-weight:600':''}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  return `<h2>3 · Класифікація на борту</h2>
+  <p class="lead">Falco OBC групує знімки за спільним доплером у треки і класифікує кожен знімок. Рішення по треку — більшість голосів. Ретрансляцію від спуфінгу відрізняє OSNMA: повторений справжній сигнал проходить перевірку, згенерований — ні.</p>
+  <div class="rows">${rows||'<p class="note">Очікування перших знімків…</p>'}</div>
+  <h3>Модель: точність ${(ml.accuracy*100).toFixed(1)}% на тесті</h3>
+  <div class="scroll">${tbl}</div>
+  <p class="note">${esc(ml.model)}. Найважливіші ознаки: ${ml.importance.slice(0,3).map(x=>esc(x[0])).join(', ')}.</p>`;
+}
+function dopChart(t,f){
+  const pts=t.t_idx.map((ji,i)=>({x:M.rel0+ji*M.step,y:t.doppler_meas[i]/1000,fit:t.doppler_fit[i]/1000,ji})).filter(p=>p.ji<=f);
+  const all=t.t_idx.map((ji,i)=>({x:M.rel0+ji*M.step,y:t.doppler_meas[i]/1000}));
+  const W=340,H=170,pl=40,pr=8,pt=10,pb=24;const xs=all.map(p=>p.x),ys=all.map(p=>p.y);
+  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys)-1,y1=Math.max(...ys)+1;
+  const sx=x=>pl+(x-x0)/(x1-x0)*(W-pl-pr),sy=y=>pt+(y1-y)/(y1-y0)*(H-pt-pb);
+  const showFit=f>=DL.j_loc;
+  let g=`<line x1="${pl}" x2="${W-pr}" y1="${sy(0)}" y2="${sy(0)}" stroke="var(--line)"/>`;
+  for(const v of [Math.ceil(y0/10)*10,0,Math.floor(y1/10)*10])if(v>y0&&v<y1)g+=`<text x="${pl-4}" y="${sy(v)+3}" font-size="10" text-anchor="end" fill="var(--mute)">${v}</text>`;
+  g+=`<text x="${pl}" y="${H-6}" font-size="10" fill="var(--mute)">${Math.round(x0)} с</text><text x="${W-pr}" y="${H-6}" font-size="10" text-anchor="end" fill="var(--mute)">+${Math.round(x1)} с від TCA</text><text x="4" y="${pt+8}" font-size="10" fill="var(--mute)">кГц</text>`;
+  g+=pts.map(p=>`<circle cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="1.6" fill="var(--ink)"/>`).join('');
+  if(showFit)g+=`<polyline points="${t.t_idx.map((ji,i)=>`${sx(M.rel0+ji*M.step).toFixed(1)},${sy(t.doppler_fit[i]/1000).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--red)" stroke-width="2"/>`;
+  return `<div class="fig" style="height:${H}px"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Крива доплера">${g}</svg></div>`;
+}
+function inset(t,f){
+  const L=locState(t,f);if(!L||L.pending)return '<p class="note">Ще недостатньо вимірів для оцінки.</p>';
+  const span=Math.max(6,L.a*4.5),W=340,H=200,k=W/span;
+  const lx=lo=>W/2+(lo-L.lon)*111.32*Math.cos(L.lat*Math.PI/180)*k, ly=la=>H/2-(la-L.lat)*111.32*k;
+  let g='';
+  if(L.final&&(!t.alt||f>JEND))g+=`<polygon points="${t.square.corners.map(c=>`${lx(c[1]).toFixed(1)},${ly(c[0]).toFixed(1)}`).join(' ')}" fill="color-mix(in srgb,var(--ink) 6%,transparent)" stroke="var(--ink)" stroke-width="1.4"/>`;
+  g+=`<ellipse cx="${W/2}" cy="${H/2}" rx="${Math.max(L.a*k,3).toFixed(1)}" ry="${Math.max(L.b*k,3).toFixed(1)}" transform="rotate(${(L.ang-90).toFixed(1)} ${W/2} ${H/2})" fill="color-mix(in srgb,var(--red) 15%,transparent)" stroke="var(--red)" stroke-width="1.5"/>`;
+  g+=`<path d="M${W/2-7},${H/2}H${W/2+7}M${W/2},${H/2-7}V${H/2+7}" stroke="var(--red)" stroke-width="2"/>`;
+  if(truth&&BOX)g+=`<polygon points="${BOX.map(p=>`${lx(p[1]).toFixed(1)},${ly(p[0]).toFixed(1)}`).join(' ')}" fill="none" stroke="var(--red)" stroke-width="1.6" stroke-dasharray="5 3"/>`;
+  if(truth){const tx=lx(t.truth.lon),ty=ly(t.truth.lat);if(tx>-20&&tx<W+20&&ty>-20&&ty<H+20)g+=`<circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="5" fill="none" stroke="var(--ink)" stroke-width="1.6"/><text x="${(tx+8).toFixed(1)}" y="${(ty-6).toFixed(1)}" font-size="10.5" fill="var(--ink)">істина</text>`}
+  const bar=span>20?10:span>8?2:1;g+=`<line x1="12" x2="${12+bar*k}" y1="${H-14}" y2="${H-14}" stroke="var(--ink)" stroke-width="2"/><text x="12" y="${H-20}" font-size="10" fill="var(--ink)">${bar} км</text>`;
+  return `<div class="fig" style="height:${H}px;background:var(--sea);border-radius:8px"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Збільшення: еліпс похибки і квадрат">${g}</svg></div>`;
+}
+function vLoc(f){
+  const t=T.find(x=>x.id===selTrack),L=locState(t,f);
+  let info='';
+  if(L&&!L.pending){
+    info=`<dl class="kv"><dt>Оцінка</dt><dd>${L.lat.toFixed(4)}° пн. ш., ${L.lon.toFixed(4)}° сх. д.</dd><dt>Похибка 95%</dt><dd>${f2(L.a)} × ${f2(L.b)} км</dd>${L.final&&(!t.alt||f>JEND)?`<dt>Квадрат MGRS</dt><dd><b>${esc(t.square.pretty)}</b> (${t.square.size_km} км)</dd>`:''}${t.fake_pvt&&t.cls==='spoofing'&&L.final?`<dt>Жертви бачать себе</dt><dd>${t.fake_pvt.lat.toFixed(3)}°, ${t.fake_pvt.lon.toFixed(3)}° (${f1(t.fake_pvt.dist_from_source_km)} км від джерела)</dd>`:''}${truth?`<dt>Реальна помилка</dt><dd>${f2(t.truth.err_km)} км</dd>`:''}${truth&&BOX&&t.in_box!==null&&t.in_box!==undefined?`<dt>У заданому квадраті</dt><dd>${t.in_box?'так':'ні'}</dd>`:''}</dl>`;
+    if(L.amb)info+=`<p class="note"><span class="pill warn">неоднозначність</span> Крива доплера майже однакова для точки і її дзеркала відносно траси. ${t.alt&&L.final?'Обидва кандидати йдуть на Землю, вибір зробить верифікація.':'Розв\'язується з накопиченням вимірів (обертання Землі).'}</p>`;
+  }
+  return `<h2>4 · Локалізація</h2>
+  <p class="lead">Нерухоме джерело на Землі дає характерну S-подібну криву доплера під час прольоту. Підгонка кривої дає координати, похибку і квадрат; оцінка уточнюється з кожним знімком.</p>
+  ${trackTabs('trk',selTrack)}
+  ${dopChart(t,f)}
+  ${inset(t,f)}
+  ${info||'<p class="note">Трек ще не почався.</p>'}`;
+}
+function vDown(f){
+  const j=Math.min(f,JEND);
+  return `<h2>5 · Скидання на Землю</h2>
+  <p class="lead">Після останнього знімка бортова підгонка завершена, каталог іде на наземну станцію (${esc(DL.gs.name)}), щойно вона в зоні видимості.</p>
+  <div class="grid2"><div class="mini"><b>${f1(DL.gs_el[j])}°</b><span>кут місця над НС</span></div><div class="mini"><b>${f1(DL.bytes/1000)} КБ</b><span>каталог ${T.length} джерел</span></div>
+  <div class="mini"><b>${DL.dur_s<1?Math.max(1,Math.round(DL.dur_s*1000))+' мс':f1(DL.dur_s)+' с'}</b><span>${esc(DL.radio||'UHF')}, ${DL.rate_bps>=1e6?f1(DL.rate_bps/1e6)+' Мбіт/с (оцінка)':f1(DL.rate_bps/1000)+' кбіт/с'}</span></div>${DL.iq_downlink===false?'<div class="mini"><b>0 МБ</b><span>сирі IQ лишаються на борту (MVP)</span></div>':`<div class="mini"><b>${f1(DL.iq_bytes/1e6)} МБ</b><span>знімки IQ, S-діапазон, ${(DL.iq_bytes*8/DL.iq_rate_bps).toFixed(0)} с</span></div>`}</div>
+  <h3>Пакет</h3>
+  <div class="rows">${T.map(t=>`<div class="row"><span class="id">${t.id}</span><div><span class="pill ${t.cls}">${TYPE_S[t.cls]}</span> ${t.alt?'2 кандидати':esc(t.square.pretty)}</div><span>${(t.conf*100).toFixed(0)}%</span></div>`).join('')}</div>
+  <p class="note">Перший сигнал о ${fmt(tAbs(firstDet))}, каталог на Землі о ${fmt(tAbs(JDL))} UTC.</p>`;
+}
+function sarView(){
+  const c=D.sar.chip,[la0,lo0,la1,lo1]=c.bbox;const px=lo=>(lo-lo0)/(lo1-lo0)*100,py=la=>(la1-la)/(la1-la0)*100;
+  const inb=(la,lo)=>la>la0&&la<la1&&lo>lo0&&lo<lo1;
+  let g=D.sar.detections.filter(d=>inb(d[0],d[1])).map(d=>`<rect x="${px(d[1])-1.6}" y="${py(d[0])-1.6}" width="3.2" height="3.2" fill="none" stroke="#fff" stroke-width=".5"/>`).join('');
+  g+=D.sar.pairs.filter(p=>inb(p.ais[0],p.ais[1])||inb(p.sar[0],p.sar[1])).map(p=>`<line x1="${px(p.ais[1])}" y1="${py(p.ais[0])}" x2="${px(p.sar[1])}" y2="${py(p.sar[0])}" stroke="#e8251a" stroke-width=".6" stroke-dasharray="1.5 1"/><circle cx="${px(p.ais[1])}" cy="${py(p.ais[0])}" r="1.3" fill="#e8251a"/>`).join('');
+  return `<div class="sar"><img src="${c.png}" alt="Синтетичний радарний знімок району джерела"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${g}</svg></div><p class="note">${esc(R.sar_caption)}</p>`;
+}
+function vVer(f){
+  const rows=T.map(t=>`<tr><td><b>${t.id}</b></td><td class="n">${t.verify.ais}</td><td class="n">${t.verify.sar}</td><td class="n">${t.verify.adsb}</td><td><span class="pill ${t.verify.status.startsWith('verified')?'ok':'warn'}">${VER_S[t.verify.status]}</span></td></tr>`).join('');
+  const amb=T.filter(t=>t.ambiguity&&t.ambiguity.swapped!==undefined).map(t=>`<p class="note"><b>${t.id}:</b> дзеркальний кандидат ${t.alt.lat.toFixed(2)}°, ${t.alt.lon.toFixed(2)}° відкинуто — ${t.ambiguity.ais_mirror} AIS-аномалій поруч проти ${t.ambiguity.ais_primary} біля обраного (судна втратили позицію). Квадрат: <b>${esc(t.square.pretty)}</b>.</p>`).join('');
+  return `<h2>6 · Верифікація</h2>
+  <p class="lead">Наземний сегмент перевіряє кожне джерело незалежними даними: аномалії AIS (позиції на суші, стрибки, зникнення) і радарні знімки Sentinel-1, де видно, де кораблі є насправді.</p>
+  ${sarView()}
+  <div class="scroll"><table class="stack"><thead><tr><th>Джерело</th><th>AIS</th><th>Sentinel-1</th><th>ADS-B</th><th>Статус</th></tr></thead><tbody>${rows}</tbody></table></div>
+  ${amb}
+  <p class="note">Знімок Sentinel-1 о ${esc(D.sar.time)} UTC: ${D.sar.ais_mismatch} позицій AIS не збігаються з радаром, ${D.sar.pairs.length} пар «AIS ↔ радар» знайдено.</p>`;
+}
+function copyBtn(id){return `<button class="btn" data-copy="${id}">Копіювати</button>`}
+function vAlert(f){
+  const t=T.find(x=>x.id===alertTab);
+  const api=JSON.stringify(D.api,null,2);
+  return `<h2>7 · Сповіщення</h2>
+  <p class="lead">Для кожного джерела — чернетка NOTAM для служб аеронавігації, NAVAREA-повідомлення для суден і запис в API. Від першого сигналу до сповіщення — близько ${Math.round((hms(M.issue_utc)-tAbs(firstDet))/60)} хв.</p>
+  ${trackTabs('alert',alertTab)}
+  <dl class="kv"><dt>Тип</dt><dd><span class="pill ${t.cls}">${TYPE[t.cls]}</span></dd><dt>Квадрат</dt><dd><b>${esc(t.square.pretty)}</b></dd><dt>Впевненість</dt><dd>${(t.conf_final*100).toFixed(0)}% · ${VER[t.verify.status]}</dd></dl>
+  <h3>NOTAM (чернетка для ANSP)</h3><pre id="cpN" style="white-space:pre-wrap">${esc(t.notam)}</pre>${copyBtn('cpN')}
+  <h3>NAVAREA (флот)</h3><pre id="cpV" style="white-space:pre-wrap">${esc(t.navarea)}</pre>
+  <h3>API, JSON</h3><pre id="cpA" style="max-height:220px">${esc(api)}</pre>${copyBtn('cpA')}`;
+}
+const VIEWS=[vNav,vSense,vClass,vLoc,vDown,vVer,vAlert];
+
+/* ---------- flow, KPIs, catalog ---------- */
+function drawFlow(){
+  const ph=phaseOf(frame),v=view??ph;
+  $('flow').innerHTML=STEPS.map((s,i)=>`<button class="step ${i<ph?'done':''} ${i===ph?'now':''} ${i===v&&view!==null?'sel':''}" data-step="${i}"><i>${i<ph?'✓':i+1}</i><span><b>${s.n}</b><small>${s.d}</small></span></button>`).join('');
+}
+function drawKpi(){
+  const f=frame;$('kClock').textContent=fmt(tAbs(f));
+  $('kFound').textContent=T.filter(t=>t.t_first<=Math.min(f,JEND)).length;
+  const fin=f>=DL.j_loc?T.map(t=>t.est.a95_km).sort((a,b)=>a-b):null;
+  $('kAcc').textContent=fin?`${f2(fin[Math.floor(fin.length/2)])} км`:'—';
+  $('kAlert').textContent=f>=JEND+16?`${Math.round((hms(M.issue_utc)-tAbs(firstDet))/60)} хв`:'—';
+  const rel=f<=JEND?M.rel0+f*M.step:null;
+  $('tRel').textContent=rel===null?'наземний сегмент':`T${rel<0?'−':'+'}${Math.abs(Math.round(rel))} с`;
+  const pc=f/(NF-1)*100;$('fill').style.width=pc+'%';$('knob').style.left=pc+'%';$('range').value=f;
+}
+function drawCatalog(){
+  const head=`<tr><th>Джерело</th><th>Тип</th><th>Квадрат MGRS</th><th>Координати</th><th>Похибка 95%</th><th>Сигнали</th><th>OSNMA</th><th>Нав'язана позиція</th><th>Верифікація</th><th>Впевненість</th>${truth?'<th>Реальна помилка</th>':''}${truth&&BOX?'<th>У заданому квадраті</th>':''}</tr>`;
+  const rows=T.map(t=>`<tr><td><b>${t.id}</b></td><td><span class="pill ${t.cls}">${TYPE_S[t.cls]}</span></td><td style="white-space:nowrap">${esc(t.square.pretty)}</td><td class="n">${t.est.lat.toFixed(3)}, ${t.est.lon.toFixed(3)}</td><td class="n">${f2(t.est.a95_km)} км</td><td>${t.cls==='jamming'?'смуга L1/E1':`${t.n_gal} Galileo, ${t.n_gps} GPS`}</td><td>${{fail:'не пройдено',pass:'пройдено',"n/a":'—'}[t.osnma]}</td><td>${t.fake_pvt&&t.cls==='spoofing'?`${t.fake_pvt.lat.toFixed(3)}, ${t.fake_pvt.lon.toFixed(3)}`:'—'}</td><td>${VER[t.verify.status]}</td><td class="n">${(t.conf_final*100).toFixed(0)}%</td>${truth?`<td class="n">${f2(t.truth.err_km)} км</td>`:''}${truth&&BOX?`<td>${t.in_box?'так':'ні'}</td>`:''}</tr>`).join('');
+  $('catalog').innerHTML=`<div class="scroll"><table class="stack"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
+}
+function drawConst(){
+  const C=D.constellation,mx=Math.max(...C.map(c=>c.max_gap_min));
+  $('cbars').innerHTML=C.map(c=>`<div class="cb"><span><b>${c.n}</b> ${c.n===1?'супутник':c.n<5?'супутники':'супутників'}</span><div class="b" title="середній / найдовший інтервал"><div style="width:${(c.mean_revisit_min/mx*100).toFixed(1)}%"></div><em style="width:${(c.max_gap_min/mx*100).toFixed(1)}%"></em></div><span class="n" style="text-align:right">${c.mean_revisit_min<120?Math.round(c.mean_revisit_min)+' хв':(c.mean_revisit_min/60).toFixed(1)+' год'}</span></div>`).join('')+
+  `<p class="note">Смуга — середній інтервал, червона риска — найдовший. ${C[C.length-1].n} супутників: ${C[C.length-1].passes_per_day} прольоти на добу, найдовша пауза ${Math.round(C[C.length-1].max_gap_min)} хв.</p>`;
+}
+function render(){
+  drawMap();drawKpi();drawFlow();
+  const v=view??phaseOf(frame);
+  $('panel').innerHTML=VIEWS[v](frame);
+}
+
+/* ---------- playback ---------- */
+function setFrame(f){frame=Math.max(0,Math.min(NF-1,f));render()}
+function tick(){
+  if(frame>=NF-1){stop();return}
+  const before=phaseOf(frame);frame++;const after=phaseOf(frame);
+  render();
+  if(after!==before&&$('autoPause').checked){stop()}
+  else timer=setTimeout(tick,+$('speed').value);
+}
+function play(){if(frame>=NF-1)frame=0;view=null;playing=true;$('play').textContent='❚❚ Пауза';timer=setTimeout(tick,+$('speed').value)}
+function stop(){playing=false;clearTimeout(timer);$('play').textContent='▶ Пуск'}
+$('play').addEventListener('click',()=>playing?stop():play());
+$('range').max=NF-1;
+$('range').addEventListener('input',e=>{stop();view=null;setFrame(+e.target.value)});
+// phase ticks on the scrubber
+$('scrub').insertAdjacentHTML('beforeend',STEPS.map((s,i)=>i?`<span class="tick" style="left:${s.f/(NF-1)*100}%"></span><span class="mk" style="left:${s.f/(NF-1)*100}%">${i+1}</span>`:'').join(''));
+document.addEventListener('click',e=>{
+  const st=e.target.closest('[data-step]');if(st){stop();const i=+st.dataset.step;view=i;frame=Math.max(frame,STEPS[i].f);if(phaseOf(frame)<i||frame<STEPS[i].f)frame=STEPS[i].f;if(i===3)frame=Math.max(frame,DL.j_loc);render();return}
+  const tk=e.target.closest('[data-trk]');if(tk){selTrack=tk.dataset.trk;render();return}
+  const al=e.target.closest('[data-alert]');if(al){alertTab=al.dataset.alert;render();return}
+  const cp=e.target.closest('[data-copy]');if(cp){const txt=$(cp.dataset.copy)?.textContent||'';navigator.clipboard?.writeText(txt).then(()=>{cp.textContent='Скопійовано'},()=>{cp.textContent='Не вдалося'});return}
+});
+const tg=(id,fn)=>$(id).addEventListener('click',()=>{const b=$(id);const v=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',v);fn(v);render();drawCatalog()});
+tg('tTruth',v=>truth=v);tg('tAis',v=>showAis=v);tg('tAdsb',v=>showAdsb=v);
+document.addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;
+  if(e.code==='Space'){e.preventDefault();playing?stop():play()}
+  else if(e.key==='ArrowRight'){stop();const p=phaseOf(frame);if(p<6){view=null;setFrame(STEPS[p+1].f)}}
+  else if(e.key==='ArrowLeft'){stop();const p=phaseOf(frame);view=null;setFrame(STEPS[Math.max(0,frame>STEPS[p].f?p:p-1)].f)}});
+drawCatalog();drawConst();render();
+window.FW_CAPTURE={nf:NF,go:(f,v,trk)=>{stop();frame=Math.max(0,Math.min(NF-1,f));view=(v===undefined||v===null)?null:v;if(trk)selTrack=trk;render();return phaseOf(frame)}};
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "falco-wings-onboard-demo-deps",
+  "private": true,
+  "description": "Coastline data (Natural Earth via world-atlas) for the onboard demo map",
+  "dependencies": {
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  }
+}

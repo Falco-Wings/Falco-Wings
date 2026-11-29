@@ -1,0 +1,7 @@
+build/
+dist/
+__pycache__/
+deps/node_modules/
+deps/package-lock.json
+deps/land.json
+deps/borders.json
