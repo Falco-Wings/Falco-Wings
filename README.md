@@ -66,7 +66,7 @@ flowchart TB
 | 5. Match | AWS | AIS history (Global Fishing Watch, with adapters for aisstream.io and EMSA): who entered, who left, who switched AIS off. A radar ship with no AIS within 1.5 km is a *dark* vessel. |
 | 6. Rank | AWS | A DynamoDB stream triggers the ranker. It scores dark ships inside the area by distance, size and backscatter, and links them to vessels that went dark within reach. |
 | 7. Act | Ops console and public API | Map console for the operator. `GET /api/suspect/square` gives a 1.8 km square around the top suspect. |
-| 8. Search | **UAV** ([`uav-area-search/`](uav-area-search/)) | That square becomes a lawnmower search mission (QGroundControl `.plan`). Inside a jammed area the UAV has to navigate without GNSS. |
+| 8. Search | **UAV** ([`mission-planner-autoloader-plugin/`](mission-planner-autoloader-plugin/)) | The Mission Planner plugin loads that square as a search mission. Inside a jammed area the UAV has to navigate without GNSS. |
 
 Each data stream arrives on its own schedule: the Falco event, the AIS history and the Sentinel-1 pass. The picture
 is rebuilt whenever one of them lands.
@@ -78,7 +78,7 @@ aws-cloud/            AWS stack: CloudFormation, Lambdas, ops console, deploy sc
   ground-bridge/      laptop bridge: Falco board UDP/CCSDS -> cloud (bench hardware-in-the-loop)
 onboard-detection/    onboard jamming/spoofing detection logic and the Falco telemetry format
 eo-ship-detection/    Sentinel-1 ship detection on Copernicus openEO + Global Fishing Watch pulls
-uav-area-search/      suspect square -> UAV area-search mission
+mission-planner-autoloader-plugin/   suspect square -> UAV search mission in Mission Planner
 docs/                 logo, architecture diagram (SVG + PNG), demo/ recordings of the ops console (GIF)
 ```
 

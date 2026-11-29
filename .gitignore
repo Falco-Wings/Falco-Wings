@@ -12,4 +12,3 @@ eo-ship-detection/gfw/*.json
 eo-ship-detection/gfw/*.log
 eo-ship-detection/gfw/fetch_log.txt
 *.tif
-uav-area-search/mission.*
